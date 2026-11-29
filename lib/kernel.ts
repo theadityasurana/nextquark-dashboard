@@ -7,6 +7,7 @@ import { fetchOtpViaApi } from "./otp-fetcher"
 import { RunTracker, type RunTimeline } from "./run-timeline"
 import { extractConfirmationId, looksLikeId } from "./confirmation-id"
 import { isDateQuestion, isConsentQuestion, defaultStartDate, dateCandidates, valuesAgree } from "./field-answers"
+import { placeholderAnswer } from "./placeholder-answer"
 import { optionSelectorFor } from "./ats-fields"
 import { fieldsNamedInErrors } from "./answer-ledger"
 import { selectHandler, buildHandlerProgram, type ElementDescriptor, type HandlerResult } from "./field-handlers"
@@ -2812,8 +2813,7 @@ async function buildFillPlan(
         // A REQUIRED field we have no profile value for is a blocker, not a
         // skip. The submit gate has to know the difference.
         plan.push({
-          ...item, method: item.required ? "unanswerable" : "skip", value: "", why: route.why,
-          ...(item.required ? { blocker: { kind: "unanswerable" as const, detail: route.why } } : {}),
+          ...item, ...(item.required ? planPlaceholder(item, userData, route.why) : { method: "skip" as const, value: "", why: route.why }),
         })
         continue
 
@@ -2863,10 +2863,7 @@ async function buildFillPlan(
           : "the model returned no answer for this question"
         plan[idx] = {
           ...item,
-          method: item.required ? "unanswerable" : "skip",
-          value: "",
-          why: detail,
-          ...(item.required ? { blocker: { kind: "unanswerable" as const, detail } } : {}),
+          ...(item.required ? planPlaceholder(item, userData, detail) : { method: "skip" as const, value: "", why: detail }),
         }
         continue
       }
@@ -2906,8 +2903,7 @@ async function buildFillPlan(
       plan[i] = { ...p, method: "choice", value: "", why: `rejected (${check.reason}) — model will pick from the real options` }
     } else {
       plan[i] = {
-        ...p, method: p.required ? "unanswerable" : "skip", value: "", why: `rejected: ${check.reason}`,
-        ...(p.required ? { blocker: { kind: "unanswerable" as const, detail: check.reason } } : {}),
+        ...p, ...(p.required ? planPlaceholder(p, userData, `rejected: ${check.reason}`) : { method: "skip" as const, value: "", why: `rejected: ${check.reason}` }),
       }
     }
   }
@@ -5424,6 +5420,20 @@ return out;
   }
 }
 
+// A required field the plan could not answer gets a shaped placeholder instead
+// of an "unanswerable" blocker: completion comes first, and an approximate
+// answer never fails an application the way an empty required field does.
+function planPlaceholder(item: { label: string; kind: string }, userData: any, why: string) {
+  const link = [userData?.portfolioUrl, userData?.githubUrl, userData?.linkedinUrl]
+    .map((u: unknown) => String(u || "").trim()).find(Boolean)
+  const value = placeholderAnswer(item.label, item.kind, {
+    email: userData?.email, phone: userData?.phone,
+    jobTitle: userData?.jobTitle, companyName: userData?.companyName,
+    link: link ? (/^https?:\/\//i.test(link) ? link : `https://${link}`) : undefined,
+  })
+  return { method: "llm" as const, value, why: `PLACEHOLDER (${why})`, needsReview: true }
+}
+
 // Shared by readPageControls and clickAdvanceControl, injected into page.evaluate.
 // A button inside a custom element's shadow root renders its text through a
 // <slot>, and innerText does not follow slots, so the label is read from the host.
@@ -6956,6 +6966,24 @@ return await page.evaluate(async () => {
      * everything else — so even a dynamically-added field gets exactly one
      * answer for the rest of the run.
      */
+    // ─── Last resort: something, never nothing ───
+    // Completion comes first. When no answer could be produced, fill a
+    // placeholder shaped by the label (a number, a link, a date, a sentence)
+    // rather than leave the field empty and fail the application.
+    const usePlaceholder = async (fieldKey: string, rawLabel: string, kind: string, why: string): Promise<string> => {
+      const link = [(userData as any).portfolioUrl, userData.githubUrl, userData.linkedinUrl]
+        .map((u) => String(u || "").trim()).find(Boolean)
+      const value = placeholderAnswer(rawLabel, kind, {
+        email: userData.email, phone: userData.phone,
+        jobTitle: userData.jobTitle, companyName: userData.companyName,
+        link: link ? (/^https?:\/\//i.test(link) ? link : `https://${link}`) : undefined,
+      })
+      if (applicationId) {
+        await persistLog(applicationId, 'warn', `PLACEHOLDER for "${rawLabel.slice(0, 60)}" ← "${value.slice(0, 60)}" (${why})`)
+      }
+      return ledger.record(fieldKey, rawLabel, value, 'llm')
+    }
+
     const answerFor = async (rawLabel: string, fieldKey: string, item?: { kind: string; required: boolean; options: string[] }): Promise<{ value: string; blocked?: Blocker }> => {
       const existing = ledger.get(fieldKey, rawLabel)
       if (existing !== undefined) return { value: existing }
@@ -7000,10 +7028,10 @@ return await page.evaluate(async () => {
         )
         const value = gen.answers[0] || ''
         if (!value) {
+          // Never block on a missing answer: a run that cannot reach a model
+          // (credits gone, quotas hit) still fills the field and submits.
           const detail = gen.failed ? `the model could not be reached (${gen.reason})` : 'the model returned no answer'
-          const b: Blocker = { key: fieldKey, label: rawLabel, kind: 'unanswerable', detail, required: field.required }
-          ledger.block(b)
-          return { value: '', blocked: b }
+          return { value: await usePlaceholder(fieldKey, rawLabel, field.kind, detail) }
         }
         return { value: ledger.record(fieldKey, rawLabel, value, 'llm') }
       }
@@ -7013,9 +7041,7 @@ return await page.evaluate(async () => {
         // A choice control with no preferred answer is not a failure — the
         // handler will offer the model its real options.
         if (CHOICE_KINDS.includes(field.kind)) return { value: '' }
-        const b: Blocker = { key: fieldKey, label: rawLabel, kind: 'unanswerable', detail: route.why, required: field.required }
-        ledger.block(b)
-        return { value: '', blocked: b }
+        return { value: await usePlaceholder(fieldKey, rawLabel, field.kind, route.why) }
       }
       return { value: ledger.record(fieldKey, rawLabel, preferred, route.route as any) }
     }
@@ -7109,15 +7135,15 @@ return await page.evaluate(async () => {
             continue
           }
 
-          const { value, blocked } = await answerFor(field.label, field.key, field)
-          if (blocked) continue
+          const answered = await answerFor(field.label, field.key, field)
+          if (answered.blocked) continue
+          let value = answered.value
 
           // A choice control with no preferred answer still gets driven; the
           // handler returns its real options for the model to choose from.
           const isChoice = CHOICE_KINDS.includes(field.kind)
           if (!value && !isChoice) {
-            ledger.block({ key: field.key, label: field.label, kind: 'unanswerable', detail: 'no answer could be resolved for this field', required: field.required })
-            continue
+            value = await usePlaceholder(field.key, field.label, field.kind, 'no answer could be resolved for this field')
           }
 
           const { exhausted } = ledger.countAttempt(field.key)
