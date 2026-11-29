@@ -844,8 +844,13 @@ const verify = async () => {
 ${VM_DEEP_QUERY}
       const inputs = nqDeepAll('input[type="file"]');
       if (inputs.some(i => i.files && i.files.length > 0)) return true;
-      const stem = (name.split('.')[0] || name).toLowerCase();
-      if (stem.length <= 3) return false;
+      // The stem used to be everything before the first dot, so "Resume.pdf_179…pdf"
+      // became "resume", which is the field's own label on every form. That
+      // reported "already-present" before any upload, and Ashby then rejected
+      // the submit with "Missing entry for required field: Resume". Match the
+      // name minus its final extension, and never a generic word on its own.
+      const stem = name.replace(/\\.[a-z0-9]{2,5}$/i, '').toLowerCase();
+      if (stem.length <= 3 || /^(resume|cv|curriculum vitae|document|file|upload)$/i.test(stem)) return false;
       if (document.body.innerText.toLowerCase().includes(stem)) return true;
       // innerText stops at shadow roots, and SmartRecruiters shows the file inside one.
       return nqDeepAll('*').some((n) => !n.children.length && (n.textContent || '').toLowerCase().includes(stem));
@@ -884,7 +889,28 @@ let lastErr = '';
 try {
   const inputs = page.locator('input[type="file"]');
   const n = await inputs.count();
+  // Ashby renders an "Autofill from resume" input ahead of the real Resume field;
+  // filling only the first input made verify() pass while the required field
+  // stayed empty. Attach to every input whose surrounding text says resume/CV
+  // (autofill included, it is harmless), then fall back to the old first-hit walk.
+  const ctxOf = (i) => inputs.nth(i).evaluate((el) => {
+    let t = [el.name, el.id, el.getAttribute('aria-label'), el.accept].join(' ');
+    let n = el;
+    for (let k = 0; k < 4 && n; k++) { n = n.parentElement; if (n) t += ' ' + (n.innerText || '').slice(0, 200); }
+    return t.toLowerCase();
+  }).catch(() => '');
+  const resumeIdx = [];
   for (let i = 0; i < n; i++) {
+    const t = await ctxOf(i);
+    if (/resume|r\\u00e9sum\\u00e9|\\bcv\\b|curriculum/.test(t) && !/cover\\s*letter|transcript|portfolio/.test(t)) resumeIdx.push(i);
+  }
+  let attached = 0;
+  for (const i of resumeIdx) {
+    try { await inputs.nth(i).setInputFiles(fileArg); attached++; } catch (e) { lastErr = String(e && e.message || e); }
+  }
+  if (attached && await verifyFor(8000)) return { uploaded: true, method: 'setInputFiles-resume-labelled', inputs: n, attached };
+  for (let i = 0; i < n; i++) {
+    if (resumeIdx.includes(i)) continue;
     try {
       await inputs.nth(i).setInputFiles(fileArg);
       if (await verifyFor(8000)) return { uploaded: true, method: 'setInputFiles-buffer', inputs: n };

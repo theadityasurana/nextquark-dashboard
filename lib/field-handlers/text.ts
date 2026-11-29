@@ -23,7 +23,25 @@ export const textHandler: FieldHandler = {
 const el = nqDeepOne('[${ctx.targetAttr}="1"]');
 if (!el) return { handled: true, filled: false, reason: 'element-vanished' };
 
-const WANT = ${JSON.stringify(ctx.value)};
+const IS_NUMBER = (el.type || '').toLowerCase() === 'number';
+let WANT = ${JSON.stringify(ctx.value)};
+// ─── Number inputs accept digits only ───
+//
+// A type=number box silently drops "I have approximately 4 months of ..." —
+// the browser rejects non-numeric text — so the field stayed empty, the picker
+// recovery below then read some OTHER widget's options ("Yes / No / Before
+// October 2024") and the run looped on CGPA and months-of-experience until it
+// gave up. Reduce the answer to its first number; with none, use the field's
+// minimum or 0. An approximate number beats an empty required field.
+if (IS_NUMBER) {
+  const m = String(WANT).replace(/,/g, '').match(/-?\\d+(?:\\.\\d+)?/);
+  const step = parseFloat(el.step || '');
+  let n = m ? m[0] : (el.min || '0');
+  if (Number.isInteger(step) && n.includes('.')) n = String(Math.round(parseFloat(n)));
+  if (el.max !== '' && el.max != null && parseFloat(n) > parseFloat(el.max)) n = el.max;
+  if (el.min !== '' && el.min != null && parseFloat(n) < parseFloat(el.min)) n = el.min;
+  WANT = n;
+}
 if ((el.value || '').trim() === WANT.trim() && WANT.trim()) {
   return { handled: true, filled: true, reason: 'already-correct' };
 }
@@ -86,7 +104,9 @@ let got = (el.value || '').trim();
 // Rather than reroute the field (HackerRank's location genuinely is free text and
 // must keep working), recover only in the case that actually failed: the value
 // vanished, so retype it and take the suggestion the widget offered.
-if (!got) {
+// Never for number inputs: they have no suggestions, and the global option
+// selector would pick up an unrelated widget's choices.
+if (!got && !IS_NUMBER) {
   el.focus();
   if (setter) setter.call(el, WANT); else el.value = WANT;
   el.dispatchEvent(new Event('input', { bubbles: true }));

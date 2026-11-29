@@ -26,6 +26,7 @@
 
 import { isDateQuestion, isConsentQuestion, defaultStartDate, dateCandidates } from "./field-answers"
 import { isSensitiveQuestion } from "./application-answers"
+import { resolveCountry, countryName } from "./geo"
 
 /** The shape of the control, as scanned or as declared by an ATS schema. */
 export type WidgetShape =
@@ -497,17 +498,17 @@ const IDENTITY: IdentityRule[] = [
     // "Your authorization to work in the country where you live" slipped through
     // and got answered "India" into a work-permit dropdown.
     re: /^(?:\*\s*)?country\s*\*?$|^(?!.*(authori[sz]|work\s+permit|visa|sponsor|eligib|permit\s+to\s+work)).*\bcountry\s+(of\s+)?(residence|(where\s+|that\s+|in\s+which\s+)?you\s+(currently\s+)?(reside|live|are\s+(currently\s+)?based|are\s+located))\b/i,
-    get: (u) => u.country || countryFromLocation(u.location) || "India",
+    // u.country is free text, and live profiles hold cities in it ("Pune"), which no
+    // country picker offers. Only trust it when it resolves to a real country.
+    get: (u) => {
+      const dial = [u.countryCode, u.country_code, u.phoneCountryCode, u.phone]
+        .map((v: unknown) => String(v ?? "").trim()).find((v: string) => v.startsWith("+")) || null
+      const code = resolveCountry(u.country) || resolveCountry(u.location, dial)
+      return code ? countryName(code) : "India"
+    },
     shapes: ["select", "typeahead", "radio", "text", "unknown"],
   },
 ]
-
-function countryFromLocation(location?: string | null): string {
-  const l = String(location || "")
-  if (!l) return ""
-  const m = l.split(",").pop()?.trim()
-  return m && m.length > 2 ? m : ""
-}
 
 // ─── Yes / No facts ───
 //
