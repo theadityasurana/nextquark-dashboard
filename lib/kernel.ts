@@ -4954,6 +4954,9 @@ const submitSels = [
   'button:has-text("Send Application")',
   'button:has-text("Submit")',
   'button:has-text("Apply Now")',
+  // SmartRecruiters (oneclick-ui) renders its actions as <spl-button> hosts.
+  'spl-button:has-text("Submit")',
+  'spl-button:has-text("Apply")',
   'button[type="submit"]',
   'input[type="submit"]',
   'button:has-text("Apply")',
@@ -5421,6 +5424,20 @@ return out;
   }
 }
 
+// Shared by readPageControls and clickAdvanceControl, injected into page.evaluate.
+// A button inside a custom element's shadow root renders its text through a
+// <slot>, and innerText does not follow slots, so the label is read from the host.
+const VM_CONTROL_LABEL = `
+const NQ_CONTROL_SEL = 'button,input[type="submit"],input[type="button"],a[role="button"],[role="button"],spl-button';
+function nqControlLabel(el) {
+  const clean = (t) => (t || '').replace(/\\s+/g, ' ').trim();
+  let t = clean(el.innerText || el.value || el.getAttribute('aria-label'));
+  if (!t) { const host = el.getRootNode && el.getRootNode().host; if (host) t = clean(host.innerText || host.getAttribute('aria-label')); }
+  if (!t) t = clean(el.textContent);
+  return t;
+}
+`
+
 async function readPageControls(
   kernelClient: InstanceType<typeof Kernel>,
   sessionId: string
@@ -5437,6 +5454,8 @@ async function readPageControls(
     const res = await kernelClient.browsers.playwright.execute(sessionId, {
       code: `
 const info = await page.evaluate(() => {
+${VM_DEEP_QUERY}
+${VM_CONTROL_LABEL}
   const isVisible = (el) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
@@ -5448,11 +5467,13 @@ const info = await page.evaluate(() => {
   // action on this page" and stopped — one click short of submitting, with a
   // log line that read as though we were on the wrong page entirely. Reporting
   // them lets the caller say "Submit is there but disabled: keep fixing fields".
-  const nodes = Array.from(document.querySelectorAll('button,input[type="submit"],input[type="button"],a[role="button"],[role="button"]'))
-    .filter(isVisible);
+  // Shadow-aware: SmartRecruiters' Next/Submit is an <spl-button> whose real
+  // <button> sits in a shadow root, so a document query found only "Apply With
+  // Indeed" and the wizard stopped with "no advance control" on a filled form.
+  const nodes = nqDeepAll(NQ_CONTROL_SEL).filter(isVisible);
   const seen = new Map();
   for (const el of nodes) {
-    const label = (el.innerText || el.value || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+    const label = nqControlLabel(el);
     if (!label || label.length > 60) continue;
     const disabled = !!el.disabled
       || el.getAttribute('aria-disabled') === 'true'
@@ -5462,7 +5483,7 @@ const info = await page.evaluate(() => {
     if (!seen.has(label) || (seen.get(label) && !disabled)) seen.set(label, disabled);
   }
   const allControls = [...seen.entries()].map(([label, disabled]) => ({ label, disabled }));
-  const inputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]),select,textarea'))
+  const inputs = nqDeepAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]),select,textarea')
     .filter(isVisible).length;
   return {
     allControls,
@@ -5503,6 +5524,8 @@ async function clickAdvanceControl(
       code: `
 const WANT = ${JSON.stringify(label)};
 const clicked = await page.evaluate((want) => {
+${VM_DEEP_QUERY}
+${VM_CONTROL_LABEL}
   const isVisible = (el) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
@@ -5510,11 +5533,14 @@ const clicked = await page.evaluate((want) => {
   };
   const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
   const target = norm(want);
-  const buttons = Array.from(document.querySelectorAll('button,input[type="submit"],input[type="button"],a[role="button"],[role="button"]'))
+  const buttons = nqDeepAll(NQ_CONTROL_SEL)
     .filter(isVisible)
     .filter(el => !el.disabled && el.getAttribute('aria-disabled') !== 'true');
-  const hit = buttons.find(el => norm(el.innerText || el.value || el.getAttribute('aria-label')) === target);
+  let hit = buttons.find(el => norm(nqControlLabel(el)) === target);
   if (!hit) return false;
+  // A custom-element host (spl-button) ignores .click(); press its inner button.
+  const inner = hit.shadowRoot && hit.shadowRoot.querySelector('button,[role="button"]');
+  if (inner) hit = inner;
   hit.scrollIntoView({ block: 'center' });
   hit.click();
   return true;
