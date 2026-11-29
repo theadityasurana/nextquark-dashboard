@@ -93,7 +93,7 @@ export const OPTION_SELECTORS: Record<string, string> = {
     '[role="option"], .select__option, [class*="select__option"], ul[role="listbox"] li',
   Ashby: '[role="option"], [class*="_option"], ul[role="listbox"] li',
   Lever: '[role="option"], .application-dropdown option, ul[role="listbox"] li',
-  SmartRecruiters: '[role="option"], li[class*="option"]',
+  SmartRecruiters: '[role="option"], li[class*="option"], spl-select-option, spl-autocomplete-option, [class*="autocomplete"] li',
   iCIMS: '[role="option"], .iCIMS_Dropdown option, ul[role="listbox"] li',
   Jobvite: '[role="option"], ul[role="listbox"] li',
   BambooHR: '[role="option"], [class*="chosen-result"], ul[role="listbox"] li',

@@ -27,8 +27,17 @@ export const typeaheadHandler: FieldHandler = {
 
   vmCode(ctx: HandlerContext): string {
     return `
-const el = nqDeepOne('[${ctx.targetAttr}="1"]');
+let el = nqDeepOne('[${ctx.targetAttr}="1"]');
 if (!el) return { handled: true, filled: false, reason: 'element-vanished' };
+// ─── Custom-element hosts ───
+// SmartRecruiters tags <spl-autocomplete> itself; the text box it types into is
+// an <input> one or two shadow roots down. Setting .value on the host did
+// nothing, so a required City stayed empty as "widget-unresponsive". Work on
+// the real input instead.
+if (el.tagName.includes('-') && el.shadowRoot) {
+  const inner = nqDeepOne('input:not([type="hidden"]),textarea,[role="combobox"]', el.shadowRoot);
+  if (inner) el = inner;
+}
 
 const WANT = ${JSON.stringify(ctx.value)};
 const OPT_ATTR = 'data-nq-opt';
@@ -42,7 +51,7 @@ const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value
 const typeInto = async (text) => {
   el.focus();
   if (setter) setter.call(el, text); else el.value = text;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   const m = await waitForMutation(3000, 300);
   // A widget that responded instantly can still be mid-request; give a short
   // floor so a fast mutation (a spinner appearing) isn't mistaken for the list.
@@ -172,7 +181,7 @@ if (looksReactSelect) {
     const filterTerm = (WANT.split(/[,\\-–—]/)[0] || WANT).trim();
     if (filterTerm) {
       if (setter) setter.call(el, filterTerm); else el.value = filterTerm;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
       await waitForMutation(2500, 250);
       await sleep(200);
       const narrowed = readScoped();
@@ -260,7 +269,7 @@ let lastOptions = [];
 let everReacted = false;
 for (let qi = 0; qi < queries.length; qi++) {
   // Only clear when genuinely retrying a different query.
-  if (qi > 0) { if (setter) setter.call(el, ''); else el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(200); }
+  if (qi > 0) { if (setter) setter.call(el, ''); else el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); await sleep(200); }
   const reacted = await typeInto(queries[qi]);
   if (reacted) everReacted = true;
 
@@ -282,7 +291,7 @@ for (let qi = 0; qi < queries.length; qi++) {
     // never offered.
     try {
       if (setter) setter.call(el, ''); else el.value = '';
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
       await sleep(120);
     } catch {}
     return { handled: true, filled: false, reason: 'no-matching-option', options, needsModelChoice: true };
@@ -339,7 +348,7 @@ nqDeepAll('[' + OPT_ATTR + ']').forEach(n => n.removeAttribute(OPT_ATTR));
 // blocks on it with a name the operator can act on.
 try {
   if (setter) setter.call(el, ''); else el.value = '';
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   el.blur();
   el.dispatchEvent(new Event('blur', { bubbles: true }));
