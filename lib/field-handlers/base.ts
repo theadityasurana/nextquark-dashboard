@@ -54,6 +54,8 @@ export interface HandlerContext {
   optionSelector: string
   /** The attribute this handler tags its target with. */
   targetAttr: string
+  /** A candidate link (portfolio/GitHub/LinkedIn) for type=url fields given prose. */
+  fallbackUrl?: string
 }
 
 export interface FieldHandler {

@@ -702,11 +702,18 @@ ${VM_DEEP_QUERY}
   ).filter(isVisible).length;
   const visibleSubmit = nqDeepAll('button,input[type="submit"]')
     .some(b => isVisible(b) && /submit|apply|send application/i.test(b.innerText || b.value || ''));
-  const visibleErrors = nqDeepAll('[aria-invalid="true"],.error,.invalid,[class*="error"]')
-    .filter(isVisible).length;
+  const errEls = nqDeepAll('[aria-invalid="true"],.error,.invalid,[class*="error"]').filter(isVisible);
+  const visibleErrors = errEls.length;
+  // What each error says (or which field it marks), so a rejected submit names its fields.
+  const errorTexts = errEls.map((e) => {
+    const t = (e.innerText || '').replace(/\\s+/g, ' ').trim();
+    if (t) return t.slice(0, 140);
+    const lab = e.id && document.querySelector('label[for="' + e.id + '"]');
+    return '[invalid] ' + ((lab && lab.innerText) || e.getAttribute('aria-label') || e.name || e.type || e.tagName).slice(0, 100);
+  }).filter((t, i, a) => a.indexOf(t) === i).slice(0, 8);
   // 2500 chars, not 800: a confirmation reference often sits below the heading
   // and a short window was truncating it away before extractConfirmationId saw it.
-  return { bodyText: bodyText.substring(0, 2500), visibleInputs, visibleSubmit, visibleErrors };
+  return { bodyText: bodyText.substring(0, 2500), visibleInputs, visibleSubmit, visibleErrors, errorTexts };
 });
 return { currentUrl, ...info };
 `
@@ -763,7 +770,10 @@ async function confirmSubmission(
       return { submitted: false, confidence: "low", reason: `Clicked Submit but the confirmation check did not run: ${checkRes.error || "unknown"}` }
     }
 
-    const { currentUrl, bodyText, visibleInputs, visibleSubmit, visibleErrors } = (checkRes.result as any) || {}
+    const { currentUrl, bodyText, visibleInputs, visibleSubmit, visibleErrors, errorTexts } = (checkRes.result as any) || {}
+    if (applicationId && Array.isArray(errorTexts) && errorTexts.length) {
+      await persistLog(applicationId, "warn", `[Submission] page errors: ${errorTexts.join(" || ")}`)
+    }
     const urlMatch = urlPatternSources.some(src => new RegExp(src, 'i').test(currentUrl || ""))
     const textMatchSrc = textPatternSources.find(src => new RegExp(src, 'i').test(bodyText || ""))
     // Form is "gone" only when there are no visible fillable inputs AND no visible submit button.
@@ -4248,6 +4258,9 @@ async function noteFieldWrite(sessionId: string, label: string, value: string, a
   }
 }
 
+// Per-session candidate link for type=url fields that were answered in prose.
+const sessionFallbackUrl = new Map<string, string>()
+
 async function fillFieldWithHandler(
   kernelClient: InstanceType<typeof Kernel>,
   sessionId: string,
@@ -4397,6 +4410,7 @@ ${VM_DOM_HELPERS}
       value,
       optionSelector: optionSelectorFor(portalType),
       targetAttr: TARGET_ATTR,
+      fallbackUrl: sessionFallbackUrl.get(sessionId),
     })
     const runRes = await kernelClient.browsers.playwright.execute(sessionId, {
       code: program,
@@ -6991,6 +7005,9 @@ return await page.evaluate(async () => {
      */
     const runFillLoop = async (maxRounds: number, knownValidationErrors: string[] = []) => {
       const sid = sessionId as string
+      const link = [(userData as any).portfolioUrl, userData.githubUrl, userData.linkedinUrl]
+        .map((u) => String(u || "").trim()).find(Boolean)
+      if (link) sessionFallbackUrl.set(sid, /^https?:\/\//i.test(link) ? link : `https://${link}`)
 
       // The ONLY thing that reopens a settled field: the portal itself naming it.
       if (knownValidationErrors.length > 0) {

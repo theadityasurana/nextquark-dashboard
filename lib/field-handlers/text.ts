@@ -42,6 +42,15 @@ if (IS_NUMBER) {
   if (el.min !== '' && el.min != null && parseFloat(n) < parseFloat(el.min)) n = el.min;
   WANT = n;
 }
+// ─── URL inputs need a URL ───
+// Ashby's "Video (link via Loom, YouTube…)" is type=url and got a prose answer,
+// which the form rejects on submit. Use a link from the answer; else the
+// candidate's portfolio/GitHub/LinkedIn (ctx.fallbackUrl); else a LinkedIn
+// URL, so the required field is at least valid.
+if ((el.type || '').toLowerCase() === 'url' && !/^https?:\\/\\/\\S+$/i.test(String(WANT).trim())) {
+  const m = String(WANT).match(/https?:\\/\\/\\S+/i) || String(WANT).match(/\\b(?:www\\.)?[a-z0-9-]+\\.[a-z]{2,}(?:\\/\\S*)?/i);
+  WANT = m ? (m[0].startsWith('http') ? m[0] : 'https://' + m[0]) : ${JSON.stringify(ctx.fallbackUrl || "https://www.linkedin.com")};
+}
 if ((el.value || '').trim() === WANT.trim() && WANT.trim()) {
   return { handled: true, filled: true, reason: 'already-correct' };
 }
