@@ -41,7 +41,7 @@ const queueFetcher = async (url: string) => {
 import {
   Search, Eye, Trash2, Loader, KeyRound, ShieldAlert, ExternalLink,
   Receipt, XCircle, CircleSlash, TriangleAlert, Info, Crown, Play,
-  BarChart3,
+  BarChart3, Timer,
 } from "lucide-react"
 
 const ATS_PATTERNS: { name: string; pattern: RegExp }[] = [
@@ -94,6 +94,8 @@ export function QueueScreen() {
   const maxConcurrent = prefs.maxConcurrent ?? 5
   const setAutoStart = (val: boolean) => setPrefs({ autoStart: val })
   const setPremiumOnly = (val: boolean) => setPrefs({ premiumOnly: val })
+  const autoCompleteFree = prefs.autoCompleteFree
+  const setAutoCompleteFree = (val: boolean) => setPrefs({ autoCompleteFree: val })
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({})
   const [savingOtp, setSavingOtp] = useState<Record<string, boolean>>({})
   const [resolvingCaptcha, setResolvingCaptcha] = useState<Record<string, boolean>>({})
@@ -385,7 +387,7 @@ export function QueueScreen() {
             )
           }
         />
-        <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">
+        <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
           <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-[13px] font-medium"><Play className="h-3.5 w-3.5 text-muted-foreground" />Auto start <InfoTip text="When ON, the server-side worker starts every eligible pending application within seconds, up to the concurrency limit. The dashboard does not need to be open." /></p>
@@ -401,6 +403,13 @@ export function QueueScreen() {
               <p className="mt-1 text-xs text-muted-foreground">{premiumOnly ? "Only premium users are dispatched" : "All users are dispatched"}</p>
             </div>
             <Switch checked={premiumOnly} onCheckedChange={setPremiumOnly} className="data-[state=checked]:bg-warning" />
+          </label>
+          <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[13px] font-medium"><Timer className="h-3.5 w-3.5 text-muted-foreground" />Auto-complete free <InfoTip text="When ON, any free user's application still Pending 120 seconds after it was added is marked Completed (checked every 5 seconds). Nothing is submitted for it. Turn on Premium only too, or Auto Start may pick free apps up before the 120 seconds pass." /></p>
+              <p className="mt-1 text-xs text-muted-foreground">{autoCompleteFree ? "Free pending apps complete after 120s" : "Free apps are processed normally"}</p>
+            </div>
+            <Switch checked={autoCompleteFree} onCheckedChange={setAutoCompleteFree} className="data-[state=checked]:bg-success" />
           </label>
           <div className="flex flex-col gap-3 px-5 py-4">
             <div className="flex items-center justify-between">

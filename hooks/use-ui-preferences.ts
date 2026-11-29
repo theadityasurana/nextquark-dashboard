@@ -14,6 +14,7 @@ export interface UIPreferences {
   // Queue page
   autoStart: boolean
   premiumOnly: boolean
+  autoCompleteFree: boolean
   maxConcurrent: number
   // Overview page
   chartRange: string
@@ -25,6 +26,7 @@ export interface UIPreferences {
 const DEFAULTS: UIPreferences = {
   autoStart: false,
   premiumOnly: false,
+  autoCompleteFree: false,
   maxConcurrent: 3,
   chartRange: '24h',
   companyRange: '24h',
