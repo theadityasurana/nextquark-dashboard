@@ -89,7 +89,7 @@ function ProviderToggle({ collapsed }: { collapsed: boolean }) {
   }
 
   const label = provider === "browser_use" ? "Browser Use" : provider === "browserbase" ? "Browserbase" : "Kernel"
-  const pill = "text-[10px] text-muted-foreground tabular-nums"
+  const pill = "text-[13px] text-muted-foreground tabular-nums"
 
   if (collapsed) {
     return (
@@ -97,7 +97,7 @@ function ProviderToggle({ collapsed }: { collapsed: boolean }) {
         onClick={handleToggle}
         disabled={switching}
         title={`Provider: ${label} (click to switch)`}
-        className="flex items-center justify-center w-full h-8 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground transition-colors"
+        className="flex items-center justify-center w-full h-9 rounded-[10px] text-primary hover:bg-sidebar-accent transition-colors"
       >
         <Globe className="h-4 w-4" />
       </button>
@@ -108,9 +108,9 @@ function ProviderToggle({ collapsed }: { collapsed: boolean }) {
     <button
       onClick={handleToggle}
       disabled={switching}
-      className="flex items-center gap-2.5 w-full rounded-lg px-2.5 h-8 text-[13px] text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground transition-colors"
+      className="flex items-center gap-3 w-full rounded-[10px] px-2.5 h-9 text-[15px] md:text-[14px] text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
     >
-      <Globe className="h-4 w-4 shrink-0" />
+      <Globe className="h-[18px] w-[18px] shrink-0 text-primary" />
       <span className="flex-1 text-left truncate">{label}</span>
       <span className={pill}>{switching ? "Switching…" : "Provider"}</span>
     </button>
@@ -126,7 +126,7 @@ function ThemeToggle({ collapsed }: { collapsed: boolean }) {
       <button
         onClick={toggle}
         title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-        className="flex items-center justify-center w-full h-8 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground transition-colors"
+        className="flex items-center justify-center w-full h-9 rounded-[10px] text-primary hover:bg-sidebar-accent transition-colors"
       >
         {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
       </button>
@@ -136,9 +136,9 @@ function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   return (
     <button
       onClick={toggle}
-      className="flex items-center gap-2.5 w-full rounded-lg px-2.5 h-8 text-[13px] text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground transition-colors"
+      className="flex items-center gap-3 w-full rounded-[10px] px-2.5 h-9 text-[15px] md:text-[14px] text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
     >
-      {isDark ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
+      {isDark ? <Sun className="h-[18px] w-[18px] shrink-0 text-primary" /> : <Moon className="h-[18px] w-[18px] shrink-0 text-primary" />}
       <span className="flex-1 text-left">{isDark ? "Light mode" : "Dark mode"}</span>
     </button>
   )
@@ -151,18 +151,17 @@ function NavLink({ item, collapsed, active, badge, onNavigate }: { item: NavItem
       onClick={onNavigate}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "group relative flex items-center gap-2.5 rounded-lg px-2.5 h-8 text-[13px] transition-colors",
+        "group relative flex items-center gap-3 rounded-[10px] px-2.5 h-9 text-[15px] md:text-[14px] transition-colors",
         active
-          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-[var(--shadow-card)] ring-1 ring-sidebar-border"
-          : "text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+          ? "bg-primary text-white font-semibold"
+          : "text-sidebar-foreground hover:bg-sidebar-accent",
         collapsed && "justify-center px-0",
       )}
     >
-      {active && !collapsed && <span className="absolute -left-2 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary" />}
-      <item.icon className={cn("h-4 w-4 shrink-0 transition-colors", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
+      <item.icon className={cn("h-[18px] w-[18px] shrink-0", active ? "text-white" : "text-primary")} />
       {!collapsed && <span className="truncate">{item.label}</span>}
       {!collapsed && badge !== undefined && badge > 0 && (
-        <span className="ml-auto inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-[10.5px] font-semibold tabular-nums text-primary">
+        <span className={cn("ml-auto text-[14px] tabular-nums", active ? "text-white/80" : "text-muted-foreground")}>
           {badge > 999 ? "999+" : badge}
         </span>
       )}
@@ -173,7 +172,7 @@ function NavLink({ item, collapsed, active, badge, onNavigate }: { item: NavItem
 function SearchButton({ collapsed, onOpen }: { collapsed: boolean; onOpen: () => void }) {
   if (collapsed) {
     return (
-      <button onClick={onOpen} title="Search (⌘K)" className="flex items-center justify-center w-full h-8 rounded-lg text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground transition-colors">
+      <button onClick={onOpen} title="Search (⌘K)" className="flex items-center justify-center w-full h-9 rounded-[10px] text-primary hover:bg-sidebar-accent transition-colors">
         <Search className="h-4 w-4" />
       </button>
     )
@@ -181,11 +180,11 @@ function SearchButton({ collapsed, onOpen }: { collapsed: boolean; onOpen: () =>
   return (
     <button
       onClick={onOpen}
-      className="flex items-center gap-2 w-full h-8 rounded-lg border border-sidebar-border bg-background/60 px-2.5 text-[13px] text-muted-foreground hover:text-foreground hover:border-input transition-colors"
+      className="flex items-center gap-1.5 w-full h-9 rounded-[10px] bg-input px-2.5 text-[15px] md:text-[14px] text-muted-foreground transition-colors hover:bg-secondary"
     >
-      <Search className="h-3.5 w-3.5 shrink-0" />
-      <span className="flex-1 text-left">Search…</span>
-      <kbd className="hidden md:inline-flex h-5 items-center gap-0.5 rounded border border-sidebar-border bg-sidebar px-1.5 font-mono text-[10px] text-muted-foreground">⌘K</kbd>
+      <Search className="h-4 w-4 shrink-0" />
+      <span className="flex-1 text-left">Search</span>
+      <kbd className="hidden md:inline-flex items-center text-[12px] text-muted-foreground/80">⌘K</kbd>
     </button>
   )
 }
@@ -196,19 +195,19 @@ function SidebarContent({ collapsed, onToggle, onSearch, onNavigate }: { collaps
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground overflow-hidden">
-      <div className={cn("flex h-14 items-center px-3 shrink-0", collapsed ? "justify-center" : "justify-between")}>
+      <div className={cn("flex h-16 items-center px-3 shrink-0", collapsed ? "justify-center" : "justify-between")}>
         <div className="flex items-center gap-2.5 min-w-0">
-          <NQLogo className="h-7 w-7 rounded-lg shrink-0 ring-1 ring-sidebar-border" />
+          <NQLogo className="h-8 w-8 rounded-[9px] shrink-0" />
           {!collapsed && (
             <div className="min-w-0 leading-tight">
-              <p className="text-[13px] font-semibold tracking-tight text-foreground truncate">Iris</p>
-              <p className="text-[11px] text-muted-foreground truncate">Admin console</p>
+              <p className="text-[20px] font-bold tracking-[-0.022em] text-foreground truncate">Iris</p>
+              <p className="text-[12px] text-muted-foreground truncate">Admin</p>
             </div>
           )}
         </div>
         {onToggle && !collapsed && (
-          <Button variant="ghost" size="icon" onClick={onToggle} className="h-7 w-7 text-muted-foreground hover:text-foreground" aria-label="Collapse sidebar">
-            <PanelLeftClose className="h-4 w-4" />
+          <Button variant="ghost" size="icon" onClick={onToggle} className="h-8 w-8" aria-label="Collapse sidebar">
+            <PanelLeftClose className="h-5 w-5" />
           </Button>
         )}
       </div>
@@ -222,9 +221,9 @@ function SidebarContent({ collapsed, onToggle, onSearch, onNavigate }: { collaps
           {navGroups.map((group) => (
             <div key={group.title} className="flex flex-col gap-0.5">
               {!collapsed ? (
-                <p className="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">{group.title}</p>
+                <p className="px-2.5 pb-1 text-[13px] font-semibold text-muted-foreground">{group.title}</p>
               ) : (
-                <div className="mx-auto mb-1 h-px w-5 bg-sidebar-border" />
+                <div className="mx-auto mb-1 h-[0.5px] w-5 bg-sidebar-border" />
               )}
               {group.items.map((item) => (
                 <NavLink
@@ -241,23 +240,23 @@ function SidebarContent({ collapsed, onToggle, onSearch, onNavigate }: { collaps
         </nav>
       </div>
 
-      <div className="border-t border-sidebar-border p-3 flex flex-col gap-0.5 shrink-0">
+      <div className="p-3 flex flex-col gap-0.5 shrink-0 safe-bottom">
         <ProviderToggle collapsed={collapsed} />
         <ThemeToggle collapsed={collapsed} />
         <NavLink item={{ label: "Settings", href: "/settings", icon: Settings }} collapsed={collapsed} active={isActivePath(pathname, "/settings")} onNavigate={onNavigate} />
-        <div className={cn("mt-2 flex items-center gap-2.5 rounded-lg border border-sidebar-border bg-sidebar-accent/50 p-2", collapsed && "justify-center border-0 bg-transparent p-0")}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-chart-5 text-[11px] font-semibold text-white">
+        <div className={cn("mt-2 flex items-center gap-3 rounded-[var(--radius)] bg-card p-2.5", collapsed && "justify-center bg-transparent p-0")}>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#a5adb8] to-[#8e8e93] text-[13px] font-semibold text-white">
             AS
           </div>
           {!collapsed && (
             <div className="flex-1 min-w-0 leading-tight">
-              <p className="text-xs font-medium text-foreground truncate">Aditya Surana</p>
-              <p className="text-[11px] text-muted-foreground truncate">Owner</p>
+              <p className="text-[14px] font-semibold text-foreground truncate">Aditya Surana</p>
+              <p className="text-[12px] text-muted-foreground truncate">Owner</p>
             </div>
           )}
           {!collapsed && (
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0" aria-label="Log out">
-              <LogOut className="h-3.5 w-3.5" />
+            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Log out">
+              <LogOut className="h-4 w-4" />
             </Button>
           )}
         </div>
@@ -292,9 +291,8 @@ function StatusPill() {
         ? { dot: "bg-success", text: "All systems operational" }
         : { dot: "bg-muted-foreground", text: "Checking status…" }
   return (
-    <Link href="/" className="hidden lg:inline-flex items-center gap-2 h-8 rounded-full border border-border bg-card px-3 text-xs text-muted-foreground hover:text-foreground shadow-[var(--shadow-card)] transition-colors">
+    <Link href="/" className="hidden lg:inline-flex items-center gap-2 h-8 rounded-full bg-secondary px-3 text-[13px] font-medium text-foreground ios-press">
       <span className="relative flex h-2 w-2">
-        {status === "healthy" && <span className={cn("absolute inline-flex h-full w-full rounded-full opacity-60 animate-ping", cfg.dot)} />}
         <span className={cn("relative inline-flex h-2 w-2 rounded-full", cfg.dot)} />
       </span>
       {cfg.text}
@@ -352,20 +350,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-sidebar" suppressHydrationWarning>
-      <aside className={cn("hidden md:flex flex-col transition-[width] duration-200 shrink-0", collapsed ? "w-[60px]" : "w-60")}>
+      <aside className={cn("hidden md:flex flex-col border-r-[0.5px] border-sidebar-border transition-[width] duration-200 shrink-0", collapsed ? "w-[64px]" : "w-[264px]")}>
         <SidebarContent collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} onSearch={() => setSearchOpen(true)} />
       </aside>
 
       {/* Content sits on an inset, rounded canvas (Linear / Vercel pattern) so
           the sidebar reads as chrome and the page as the working surface. */}
-      <div className="flex flex-1 flex-col overflow-hidden min-w-0 bg-background md:my-2 md:mr-2 md:rounded-xl md:border md:border-border md:shadow-[var(--shadow-card)]">
-        <header className="flex h-14 items-center justify-between gap-3 border-b border-border px-3 sm:px-6 shrink-0 safe-top">
+      <main className="relative flex flex-1 flex-col min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-background">
+        <header className="ios-bar sticky top-0 z-30 flex min-h-[52px] items-center justify-between gap-3 border-b-[0.5px] border-border px-3 sm:px-6 shrink-0 safe-top">
           <div className="flex items-center gap-2 min-w-0">
             {mounted && (
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="md:hidden h-8 w-8 -ml-1" aria-label="Open navigation">
-                    <Menu className="h-4 w-4" />
+                  <Button variant="ghost" size="icon" className="md:hidden h-9 w-9 -ml-1" aria-label="Open navigation">
+                    <Menu className="h-5 w-5" />
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="left" className="w-72 max-w-[85vw] p-0">
@@ -375,20 +373,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               </Sheet>
             )}
             {collapsed && (
-              <Button variant="ghost" size="icon" onClick={() => setCollapsed(false)} className="hidden md:flex h-8 w-8 -ml-2 text-muted-foreground" aria-label="Expand sidebar">
-                <PanelLeftOpen className="h-4 w-4" />
+              <Button variant="ghost" size="icon" onClick={() => setCollapsed(false)} className="hidden md:flex h-9 w-9 -ml-2" aria-label="Expand sidebar">
+                <PanelLeftOpen className="h-5 w-5" />
               </Button>
             )}
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] min-w-0">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[15px] min-w-0">
               <span className="text-muted-foreground hidden sm:inline">{group?.title ?? (current?.href === "/settings" ? "System" : "Iris")}</span>
-              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50 hidden sm:inline" />
-              <span className="font-medium text-foreground truncate">{current?.label ?? "Dashboard"}</span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground/60 hidden sm:inline" />
+              <span className="font-semibold text-foreground truncate">{current?.label ?? "Dashboard"}</span>
             </nav>
           </div>
           <div className="flex items-center gap-2 safe-right">
             <StatusPill />
-            <Button variant="ghost" size="icon" className="md:hidden h-8 w-8" onClick={() => setSearchOpen(true)} aria-label="Search">
-              <Search className="h-4 w-4" />
+            <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setSearchOpen(true)} aria-label="Search">
+              <Search className="h-5 w-5" />
             </Button>
             {mounted && <DesktopNotifier />}
           </div>
@@ -396,13 +394,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
         {/* Plain scroller, not Radix ScrollArea: its viewport wraps content in
             display:table, which grows to the widest child and pushes the whole
-            page off-screen (marketing map, wide tables on mobile). */}
-        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain">
-          <div className="mx-auto w-full max-w-[1440px] min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 animate-fade-in pb-safe">
-            {children}
-          </div>
-        </main>
-      </div>
+            page off-screen (marketing map, wide tables on mobile). The header
+            sits inside it as a sticky translucent bar so content blurs under it. */}
+        <div className="mx-auto w-full max-w-[1440px] min-w-0 px-4 py-5 sm:px-6 sm:py-7 lg:px-10 animate-fade-in pb-safe">
+          {children}
+        </div>
+      </main>
       {mounted && <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />}
     </div>
   )

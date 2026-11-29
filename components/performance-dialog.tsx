@@ -102,7 +102,7 @@ export function PerformanceDialog({ open, onOpenChange }: PerformanceDialogProps
           </div>
         </DialogHeader>
         {loadError && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
             Couldn&apos;t load performance data: {loadError}
           </div>
         )}

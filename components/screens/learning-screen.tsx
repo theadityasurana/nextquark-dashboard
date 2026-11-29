@@ -207,7 +207,7 @@ export function LearningScreen() {
                   key={v.id}
                   className={cn(
                     "rounded-md border p-3 text-sm",
-                    v.status === "retired" ? "opacity-60 border-dashed" : "border-border"
+                    v.status === "retired" ? "opacity-60" : "border-border"
                   )}
                 >
                   <div className="flex items-center gap-2 mb-1.5 flex-wrap">
@@ -249,7 +249,7 @@ export function LearningScreen() {
         <Card className="gap-0 py-0">
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
+              <thead className="border-b border-border text-[12px] uppercase text-muted-foreground">
                 <tr>
                   <th className="text-left font-medium p-3">Site</th>
                   <th className="text-right font-medium p-3">Attempts</th>
@@ -288,7 +288,7 @@ export function LearningScreen() {
         <Card className="gap-0 py-0">
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
+              <thead className="border-b border-border text-[12px] uppercase text-muted-foreground">
                 <tr>
                   <th className="text-left font-medium p-3">Question</th>
                   <th className="text-left font-medium p-3">Answer</th>
@@ -321,7 +321,7 @@ export function LearningScreen() {
         <Card className="gap-0 py-0">
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-[0.04em] text-muted-foreground">
+              <thead className="border-b border-border text-[12px] uppercase text-muted-foreground">
                 <tr>
                   <th className="text-left font-medium p-3">Company</th>
                   <th className="text-left font-medium p-3">Site</th>

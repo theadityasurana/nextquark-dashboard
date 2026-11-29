@@ -106,7 +106,7 @@ export function SectionEditor({ sectionKey }: { sectionKey: string }) {
 
   if (loadError) {
     return (
-      <div className="max-w-xl rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm flex items-start gap-2.5">
+      <div className="max-w-xl rounded-lg bg-destructive/10 p-4 text-sm flex items-start gap-2.5">
         <AlertTriangle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
         <div className="flex-1"><p className="font-medium text-destructive">Couldn&apos;t load {def.name}</p><p className="text-xs text-muted-foreground mt-0.5">{loadError}</p></div>
         <Button size="sm" variant="outline" onClick={load}>Try again</Button>
@@ -190,7 +190,7 @@ export function SectionEditor({ sectionKey }: { sectionKey: string }) {
       </div>
 
       {(unassigned.length > 0 || validateError) && (
-        <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs">
+        <ul className="flex flex-col gap-1 rounded-md bg-destructive/10 p-3 text-xs">
           {validateError && <li className="text-destructive">Couldn&apos;t validate with the database: {validateError}</li>}
           {unassigned.map((i, n) => (
             <li key={n} className={cn("flex gap-1.5", i.severity === "error" ? "text-destructive" : "text-warning")}>

@@ -385,7 +385,7 @@ export function NotificationsScreen() {
 
       {/* Success Banner */}
       {successBanner && (
-        <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3">
+        <div className="flex items-center gap-3 rounded-lg bg-success/10 px-4 py-3">
           <CheckCircle className="h-4 w-4 text-success shrink-0" />
           <span className="text-sm font-medium text-success">
             ✓ Sent to {successBanner.devices} devices

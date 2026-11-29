@@ -96,7 +96,7 @@ export function AnswerBankPanel({
 
   if (!available) {
     return (
-      <div className="rounded-lg border border-dashed border-border p-6 text-center">
+      <div className="rounded-lg bg-muted/60 p-6 text-center">
         <p className="text-xs text-muted-foreground">
           Answer bank unavailable — apply{" "}
           <code className="font-mono">scripts/056_add_answer_bank.sql</code> to enable it.
@@ -135,7 +135,7 @@ export function AnswerBankPanel({
 
       {/* Gaps — answering one here removes it from every future application. */}
       {gaps.length > 0 && (
-        <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3">
+        <div className="rounded-lg bg-orange-500/10 p-3">
           <div className="mb-2 flex items-center gap-2">
             <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-orange-600" />
             <span className="text-xs font-semibold text-orange-600">
@@ -196,7 +196,7 @@ export function AnswerBankPanel({
         </div>
 
         {answers.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-6 text-center">
+          <div className="rounded-lg bg-muted/60 p-6 text-center">
             <p className="text-xs text-muted-foreground">
               No stored answers yet. They accumulate as applications are run.
             </p>

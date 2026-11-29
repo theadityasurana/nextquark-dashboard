@@ -95,7 +95,7 @@ function OutreachCard({ row, group, onToggle, onSave, onRegenerate, onPlaybook, 
           )}
 
           {/* Contact channels */}
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               {row.phone ? (
@@ -323,7 +323,7 @@ export function OutreachScreen() {
       )}
 
       {error && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>
+        <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>
       )}
 
       {isLoading && !data ? (

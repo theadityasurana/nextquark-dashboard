@@ -281,7 +281,7 @@ export function SettingsScreen() {
           <CardTitle className="text-sm font-medium">Kernel</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <div className="rounded-lg border border-border bg-accent/20 px-3 py-2.5 text-xs text-muted-foreground">
+          <div className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
             Requires a Kernel API key.{" "}
             <a href="https://kernel.sh" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
               kernel.sh
@@ -331,7 +331,7 @@ export function SettingsScreen() {
           <CardTitle className="text-sm font-medium">Browserbase + Stagehand</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="rounded-lg border border-border bg-accent/20 px-3 py-2.5 text-xs text-muted-foreground">
+          <div className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
             Requires a Browserbase API key, Project ID, and a Google Gemini API key.{" "}
             <a href="https://www.browserbase.com/sign-in" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
               browserbase.com

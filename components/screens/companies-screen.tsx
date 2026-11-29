@@ -361,7 +361,7 @@ export function CompaniesScreen() {
                     {company.logoUrl ? (
                       <img src={company.logoUrl} alt="" className="h-8 w-8 shrink-0 rounded-md border border-border bg-white object-contain" crossOrigin="anonymous" onError={(e) => { e.currentTarget.style.display = 'none' }} />
                     ) : (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 text-xs font-semibold">{company.logoInitial}</div>
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold">{company.logoInitial}</div>
                     )}
                     <div className="min-w-0">
                       <p className="truncate text-[13px] font-medium">{company.name}</p>
@@ -413,7 +413,7 @@ export function CompaniesScreen() {
               <Label className="text-sm font-medium">Company Logo</Label>
               <div className="flex items-center gap-4">
                 <div
-                  className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border-2 border-dashed border-border bg-accent/30 cursor-pointer hover:border-primary/40 transition-colors overflow-hidden"
+                  className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-muted cursor-pointer hover:border-primary/40 transition-colors overflow-hidden"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {logoPreview ? (
@@ -541,7 +541,7 @@ export function CompaniesScreen() {
                 <Label className="text-sm font-medium">Locations (Multiple)</Label>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <button className="flex items-center justify-between px-3 py-2 rounded-md border border-border bg-accent/30 hover:bg-accent/50 transition-colors text-sm text-left">
+                    <button className="flex items-center justify-between px-3 py-2 rounded-md bg-muted hover:bg-accent/50 transition-colors text-sm text-left">
                       <span className="text-muted-foreground">
                         {formData.locations.length > 0 ? `${formData.locations.length} location(s) selected` : "Select locations..."}
                       </span>
@@ -958,7 +958,7 @@ export function CompaniesScreen() {
                       )}
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-8 text-center">
+                    <div className="flex flex-col items-center justify-center rounded-lg bg-muted/60 py-8 text-center">
                       <Briefcase className="h-8 w-8 text-muted-foreground mb-2" />
                       <p className="text-sm text-muted-foreground">No jobs added yet</p>
                       <p className="text-[11px] text-muted-foreground mt-1">Add jobs from the Jobs section</p>
@@ -1076,7 +1076,7 @@ export function CompaniesScreen() {
                     <Label className="text-sm font-medium">Locations (Multiple)</Label>
                     <Popover>
                       <PopoverTrigger asChild>
-                        <button className="flex items-center justify-between px-3 py-2 rounded-md border border-border bg-accent/30 hover:bg-accent/50 transition-colors text-sm text-left">
+                        <button className="flex items-center justify-between px-3 py-2 rounded-md bg-muted hover:bg-accent/50 transition-colors text-sm text-left">
                           <span className="text-muted-foreground">
                             {editFormData.locations.length > 0 ? `${editFormData.locations.length} location(s) selected` : "Select locations..."}
                           </span>

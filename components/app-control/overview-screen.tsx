@@ -63,7 +63,7 @@ export function AppControlOverview() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm flex items-start gap-2.5">
+        <div className="rounded-lg bg-destructive/10 p-4 text-sm flex items-start gap-2.5">
           <AlertTriangle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
           <div className="flex-1">
             <p className="font-medium text-destructive">Couldn&apos;t load remote config</p>
@@ -80,7 +80,7 @@ export function AppControlOverview() {
         {loading && !rows ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{SECTIONS.map(s => <Skeleton key={s.key} className="h-36 rounded-lg" />)}</div>
         ) : rows && Object.keys(rows).length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+          <div className="rounded-lg bg-muted/60 p-8 text-center text-sm text-muted-foreground">
             The remote_config table is empty. Run the migration <code className="font-mono">20251102000000_remote_config.sql</code> (supabase db push) to seed it.
           </div>
         ) : rows ? (

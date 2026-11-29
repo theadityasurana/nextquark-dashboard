@@ -55,7 +55,7 @@ export function AnalyticsScreen() {
       </div>
 
       {error && !data && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">Couldn&apos;t load analytics. Try Refresh.</div>
+        <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">Couldn&apos;t load analytics. Try Refresh.</div>
       )}
 
       {isLoading || !t ? (

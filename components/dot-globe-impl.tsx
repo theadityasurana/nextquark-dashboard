@@ -53,7 +53,7 @@ export default function DotGlobeImpl({ points, height = 480 }: { points: DotPoin
     if (document.fullscreenElement) void document.exitFullscreen()
     else void wrap.current?.requestFullscreen?.()
   }
-  const btn = "flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20"
+  const btn = "flex h-8 w-8 items-center justify-center rounded-md bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20"
 
   return (
     <div ref={wrap} className={`relative w-full overflow-hidden ${full ? "" : "rounded-xl"} bg-[#070b16]`} style={{ height: full ? vh : height }}>

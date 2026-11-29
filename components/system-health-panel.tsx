@@ -86,7 +86,7 @@ export function SystemHealthPanel() {
       {health.alerts.length > 0 && (
         <div className="flex flex-col gap-1.5 border-b border-border px-5 py-3">
           {health.alerts.map((alert, i) => (
-            <div key={i} className="flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2">
+            <div key={i} className="flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2">
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
               <span className="text-xs text-destructive">{alert}</span>
             </div>

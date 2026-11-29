@@ -248,7 +248,7 @@ export function UsersScreen() {
                         <p className="truncate font-mono text-[11px] text-muted-foreground">{user.id.slice(0, 8)}</p>
                       </div>
                     </div>
-                    <span className="w-24"><span className="inline-flex items-center rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium capitalize">{user.provider}</span></span>
+                    <span className="w-24"><span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium capitalize">{user.provider}</span></span>
                     <span className="hidden w-24 items-center gap-1.5 text-xs md:flex">
                       {user.confirmed
                         ? <><CheckCircle className="h-3.5 w-3.5 text-success" />Verified</>

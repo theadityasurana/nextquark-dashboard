@@ -72,12 +72,12 @@ export function LiveNowSection() {
         <div className="flex flex-col gap-4 lg:col-span-2">
           <div className="grid grid-cols-2 gap-3">
             <Panel className="p-4">
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-success"><span className="h-2 w-2 animate-pulse rounded-full bg-success" />Active users</div>
+              <div className="flex items-center gap-2 text-[12px] font-normal uppercase text-success"><span className="h-2 w-2 animate-pulse rounded-full bg-success" />Active users</div>
               <div className="mt-1 text-3xl font-semibold tabular-nums">{data ? n(data.activeUsers) : "–"}</div>
               <div className="text-xs text-muted-foreground">in the app · {long}</div>
             </Panel>
             <Panel className="p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Landing visits</div>
+              <div className="text-[12px] font-normal uppercase text-muted-foreground">Landing visits</div>
               <div className="mt-1 text-3xl font-semibold tabular-nums">{data ? n(data.visits) : "–"}</div>
               <div className="text-xs text-muted-foreground">on your sites · {long}</div>
             </Panel>
@@ -114,7 +114,7 @@ export function AudienceSection({ range }: { range: string }) {
       <Section title="Where your users are" description={`Countries and cities of users who ${range === "all" ? "have signed up" : "signed up in the last 30 days"}, from their profile (location, else phone code)`}>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Panel className="flex flex-col justify-center gap-2 p-6">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Global reach</div>
+            <div className="text-[12px] font-normal uppercase text-muted-foreground">Global reach</div>
             <div className="text-4xl font-semibold tabular-nums">{data ? data.countriesCount : "–"}<span className="text-2xl text-muted-foreground"> / {data?.worldCountries ?? 195}</span></div>
             <div className="text-sm text-muted-foreground">countries have Iris users ({label})</div>
             {data && <div className="mt-2"><Bar value={data.countriesCount} max={data.worldCountries} tone="bg-violet-500" /></div>}

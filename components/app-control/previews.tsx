@@ -52,7 +52,7 @@ export function FreeSwipesPreview({ rows, ctx }: { rows: Rows; ctx: SampleContex
           <h3 className="text-lg font-semibold">{t("title")}</h3>
           <p className="text-xs text-white/60 mt-1">{t("subtitle")}</p>
         </div>
-        <div className="rounded-lg border border-white/10 bg-white/5 p-3 text-center">
+        <div className="rounded-lg bg-white/10 p-3 text-center">
           <p className="text-[10px] tracking-widest text-white/50">{t("code_label")}</p>
           <p className="text-xl font-mono font-semibold tracking-[0.2em] my-1">ADIT4K2Q</p>
           <span className="inline-flex items-center gap-1 rounded-full bg-white text-black px-3 py-1 text-xs font-semibold"><Copy className="h-3 w-3" />{t("copy_button")}</span>

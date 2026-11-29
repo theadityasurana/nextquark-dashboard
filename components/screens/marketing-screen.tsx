@@ -317,7 +317,7 @@ export function MarketingScreen() {
                 <p className="px-5 py-6 text-sm text-muted-foreground">No users in this segment yet.</p>
               ) : (
                 <>
-                  <div className="flex items-center gap-4 border-b border-border px-5 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <div className="flex items-center gap-4 border-b border-border px-5 py-2 text-[12px] font-normal uppercase text-muted-foreground">
                     <span className="w-8 shrink-0">#</span>
                     <span className="w-36 shrink-0">First Name</span>
                     <span className="w-36 shrink-0">Last Name</span>
@@ -354,7 +354,7 @@ export function MarketingScreen() {
       <div className="flex flex-col gap-12">
         <div id="mk-overview" className="scroll-mt-16 flex flex-col gap-4">
       {loadError && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
           Couldn&apos;t load signup data: {loadError}. Charts below are empty until it loads — hit Refresh to retry.
         </div>
       )}

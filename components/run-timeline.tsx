@@ -145,7 +145,7 @@ function StepRow({
         )}
 
         {step.error && open && (
-          <p className="mt-1.5 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-[11px] leading-relaxed text-destructive break-words">
+          <p className="mt-1.5 rounded bg-destructive/10 px-2 py-1.5 text-[11px] leading-relaxed text-destructive break-words">
             {step.error}
           </p>
         )}
@@ -189,7 +189,7 @@ export function RunTimeline({
 }) {
   if (!timeline?.steps?.length) {
     return (
-      <div className="rounded-lg border border-dashed border-border p-6 text-center">
+      <div className="rounded-lg bg-muted/60 p-6 text-center">
         <p className="text-xs text-muted-foreground">
           No run timeline recorded. This application either hasn&apos;t been run yet, or ran before
           run telemetry was enabled.
@@ -210,7 +210,7 @@ export function RunTimeline({
     <div className="flex flex-col gap-4">
       {/* Receipt — the strongest proof we have that this actually landed. */}
       {confirmationId && (
-        <div className="rounded-lg border border-green-500/30 bg-green-500/5 p-3">
+        <div className="rounded-lg bg-green-500/10 p-3">
           <div className="flex items-center gap-2">
             <Receipt className="h-3.5 w-3.5 shrink-0 text-green-600" />
             <span className="text-xs font-semibold text-green-600">
@@ -227,7 +227,7 @@ export function RunTimeline({
 
       {/* Validation errors the form itself reported. */}
       {timeline.validationErrors.length > 0 && (
-        <div className="rounded-lg border border-orange-500/30 bg-orange-500/5 p-3">
+        <div className="rounded-lg bg-orange-500/10 p-3">
           <div className="mb-1.5 flex items-center gap-2">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-orange-600" />
             <span className="text-xs font-semibold text-orange-600">

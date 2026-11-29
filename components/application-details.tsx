@@ -211,7 +211,7 @@ export function ApplicationDetails({
 
       {/* Job link — context for every tab, so it sits outside the panels. */}
       <div className="px-4 sm:px-6 py-4 border-b border-border">
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
+        <div className="rounded-lg bg-primary/10 p-4">
           <h4 className="text-xs font-semibold text-primary mb-2">Job Application Link</h4>
           <div className="flex flex-col gap-3">
             <p className="text-sm font-semibold break-words">{application.job_title} at {application.company_name}</p>
@@ -245,7 +245,7 @@ export function ApplicationDetails({
       {/* Task Recording Viewer */}
       {tab === "run" && (recordingUrl || application.recording_url) && (
         <div className="px-6 py-5 border-b border-border">
-          <div className="rounded-lg border border-green-500/30 bg-green-500/5 p-4">
+          <div className="rounded-lg bg-green-500/10 p-4">
             <div className="flex items-center justify-between mb-3">
               <h4 className="text-xs font-semibold text-green-600">Task Recording</h4>
               <Badge variant="outline" className="text-[10px]">● SAVED</Badge>
@@ -267,7 +267,7 @@ export function ApplicationDetails({
       {/* Processing indicator */}
       {tab === "run" && isStreaming && !recordingUrl && !application.recording_url && (
         <div className="px-6 py-5 border-b border-border">
-          <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/5 p-4">
+          <div className="rounded-lg bg-yellow-500/10 p-4">
             <p className="text-xs text-yellow-600">Task is running... Recording will be available once the task completes. Check logs below for progress.</p>
           </div>
         </div>
@@ -351,7 +351,7 @@ export function ApplicationDetails({
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-dashed border-border p-6 text-center">
+            <div className="rounded-lg bg-muted/60 p-6 text-center">
               <p className="text-xs text-muted-foreground">No logs recorded for this application yet.</p>
             </div>
           )}

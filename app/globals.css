@@ -3,118 +3,127 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* iOS / iPadOS system palette. Values follow Apple's UIKit semantic colours:
+   systemGroupedBackground for the page, secondarySystemGroupedBackground for
+   cards, systemBlue as the tint, and the system green/orange/red for status. */
 :root {
-  /* Light: cool paper background, white raised surfaces, indigo brand accent.
-     Status colours stay semantic; indigo marks "you are here / act here". */
-  --background: oklch(0.975 0.003 265);
-  --foreground: oklch(0.2 0.015 265);
+  --background: #f2f2f7;               /* systemGroupedBackground */
+  --foreground: #000000;               /* label */
 
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.015 265);
+  --card: #ffffff;                     /* secondarySystemGroupedBackground */
+  --card-foreground: #000000;
 
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.015 265);
+  --popover: rgb(255 255 255 / 0.92);  /* material: regular */
+  --popover-foreground: #000000;
 
-  --primary: oklch(0.52 0.2 272);
-  --primary-foreground: oklch(0.99 0 0);
+  --primary: #007aff;                  /* systemBlue */
+  --primary-foreground: #ffffff;
 
-  --secondary: oklch(0.955 0.004 265);
-  --secondary-foreground: oklch(0.25 0.015 265);
+  --secondary: rgb(120 120 128 / 0.12); /* tertiarySystemFill */
+  --secondary-foreground: #000000;
 
-  --muted: oklch(0.96 0.004 265);
-  --muted-foreground: oklch(0.5 0.016 265);
+  --muted: rgb(118 118 128 / 0.12);    /* tertiarySystemFill */
+  --muted-foreground: rgb(60 60 67 / 0.6); /* secondaryLabel */
 
-  --accent: oklch(0.95 0.006 268);
-  --accent-foreground: oklch(0.2 0.015 265);
+  --accent: rgb(116 116 128 / 0.08);   /* quaternarySystemFill */
+  --accent-foreground: #000000;
 
-  --destructive: oklch(0.58 0.21 25);
-  --destructive-foreground: oklch(0.99 0 0);
+  --destructive: #ff3b30;              /* systemRed */
+  --destructive-foreground: #ffffff;
 
-  --border: oklch(0.91 0.006 265);
-  --input: oklch(0.89 0.007 265);
-  --ring: oklch(0.52 0.2 272 / 0.5);
+  --border: rgb(60 60 67 / 0.14);      /* separator, softened for web */
+  --input: rgb(118 118 128 / 0.12);    /* fill used by text fields */
+  --ring: rgb(0 122 255 / 0.45);
 
-  --chart-1: oklch(0.55 0.2 272);
-  --chart-2: oklch(0.62 0.13 195);
-  --chart-3: oklch(0.72 0.15 75);
-  --chart-4: oklch(0.6 0.19 25);
-  --chart-5: oklch(0.6 0.16 320);
+  --chart-1: #007aff;                  /* blue */
+  --chart-2: #30b0c7;                  /* teal */
+  --chart-3: #ff9500;                  /* orange */
+  --chart-4: #ff3b30;                  /* red */
+  --chart-5: #af52de;                  /* purple */
 
-  --radius: 0.625rem;
+  --radius: 0.75rem;                   /* 12pt: inset-grouped corner */
 
-  --sidebar: oklch(0.965 0.004 265);
-  --sidebar-foreground: oklch(0.38 0.016 265);
-  --sidebar-primary: oklch(0.52 0.2 272);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(1 0 0);
-  --sidebar-accent-foreground: oklch(0.2 0.015 265);
-  --sidebar-border: oklch(0.91 0.006 265);
-  --sidebar-ring: oklch(0.52 0.2 272 / 0.5);
+  --sidebar: #f2f2f7;
+  --sidebar-foreground: #000000;
+  --sidebar-primary: #007aff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(118 118 128 / 0.12);
+  --sidebar-accent-foreground: #000000;
+  --sidebar-border: rgb(60 60 67 / 0.14);
+  --sidebar-ring: rgb(0 122 255 / 0.45);
 
-  --success: oklch(0.6 0.15 155);
-  --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.72 0.15 70);
-  --warning-foreground: oklch(0.2 0.015 265);
+  --success: #34c759;                  /* systemGreen */
+  --success-foreground: #ffffff;
+  --warning: #ff9500;                  /* systemOrange */
+  --warning-foreground: #ffffff;
 
-  --shadow-card: 0 1px 2px oklch(0.2 0.02 265 / 0.05), 0 1px 3px oklch(0.2 0.02 265 / 0.04);
-  --shadow-pop: 0 8px 24px -6px oklch(0.2 0.02 265 / 0.14), 0 2px 6px oklch(0.2 0.02 265 / 0.06);
+  --shadow-card: none;
+  --shadow-pop: 0 10px 40px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  --shadow-thumb: 0 3px 8px rgb(0 0 0 / 0.15), 0 3px 1px rgb(0 0 0 / 0.06);
   --highlight: transparent;
+  --bar: rgb(249 249 249 / 0.82);      /* translucent nav bar material */
+  --ios-green: #34c759; --ios-orange: #ff9500; --ios-yellow: #ffcc00; --ios-red: #ff3b30;
+  --ios-blue: #007aff; --ios-cyan: #32ade6; --ios-teal: #30b0c7; --ios-indigo: #5856d6;
+  --ios-purple: #af52de; --ios-pink: #ff2d55; --ios-gray: #8e8e93;
 }
 
 .dark {
-  /* Dark: layered cool greys (sidebar < page < card < popover) instead of one
-     flat black, so depth comes from the surfaces themselves. */
-  --background: oklch(0.155 0.006 268);
-  --foreground: oklch(0.965 0.003 265);
+  --background: #000000;               /* systemGroupedBackground (dark) */
+  --foreground: #ffffff;
 
-  --card: oklch(0.19 0.007 268);
-  --card-foreground: oklch(0.965 0.003 265);
+  --card: #1c1c1e;                     /* secondarySystemGroupedBackground */
+  --card-foreground: #ffffff;
 
-  --popover: oklch(0.215 0.008 268);
-  --popover-foreground: oklch(0.965 0.003 265);
+  --popover: rgb(44 44 46 / 0.92);     /* tertiarySystemBackground material */
+  --popover-foreground: #ffffff;
 
-  --primary: oklch(0.585 0.2 274);
-  --primary-foreground: oklch(0.99 0 0);
+  --primary: #0a84ff;
+  --primary-foreground: #ffffff;
 
-  --secondary: oklch(0.235 0.008 268);
-  --secondary-foreground: oklch(0.94 0.003 265);
+  --secondary: rgb(118 118 128 / 0.24);
+  --secondary-foreground: #ffffff;
 
-  --muted: oklch(0.23 0.008 268);
-  --muted-foreground: oklch(0.68 0.012 265);
+  --muted: rgb(118 118 128 / 0.24);
+  --muted-foreground: rgb(235 235 245 / 0.6);
 
-  --accent: oklch(0.245 0.01 268);
-  --accent-foreground: oklch(0.965 0.003 265);
+  --accent: rgb(118 118 128 / 0.18);
+  --accent-foreground: #ffffff;
 
-  --destructive: oklch(0.66 0.19 25);
-  --destructive-foreground: oklch(0.99 0 0);
+  --destructive: #ff453a;
+  --destructive-foreground: #ffffff;
 
-  --border: oklch(1 0 0 / 0.075);
-  --input: oklch(1 0 0 / 0.11);
-  --ring: oklch(0.66 0.17 274 / 0.55);
+  --border: rgb(84 84 88 / 0.55);
+  --input: rgb(118 118 128 / 0.24);
+  --ring: rgb(10 132 255 / 0.55);
 
-  --chart-1: oklch(0.68 0.16 274);
-  --chart-2: oklch(0.74 0.12 195);
-  --chart-3: oklch(0.8 0.14 78);
-  --chart-4: oklch(0.68 0.17 25);
-  --chart-5: oklch(0.7 0.14 320);
+  --chart-1: #0a84ff;
+  --chart-2: #40c8e0;
+  --chart-3: #ff9f0a;
+  --chart-4: #ff453a;
+  --chart-5: #bf5af2;
 
-  --sidebar: oklch(0.135 0.006 268);
-  --sidebar-foreground: oklch(0.72 0.01 265);
-  --sidebar-primary: oklch(0.66 0.17 274);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.205 0.009 268);
-  --sidebar-accent-foreground: oklch(0.97 0.003 265);
-  --sidebar-border: oklch(1 0 0 / 0.065);
-  --sidebar-ring: oklch(0.66 0.17 274 / 0.55);
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #0a84ff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(118 118 128 / 0.24);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(84 84 88 / 0.55);
+  --sidebar-ring: rgb(10 132 255 / 0.55);
 
-  --success: oklch(0.74 0.15 155);
-  --success-foreground: oklch(0.15 0 0);
-  --warning: oklch(0.82 0.14 78);
-  --warning-foreground: oklch(0.15 0 0);
+  --success: #30d158;
+  --success-foreground: #ffffff;
+  --warning: #ff9f0a;
+  --warning-foreground: #000000;
 
-  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.35), 0 0 0 0.5px oklch(0 0 0 / 0.3);
-  --shadow-pop: 0 12px 32px -8px oklch(0 0 0 / 0.6), 0 2px 8px oklch(0 0 0 / 0.35);
-  --highlight: oklch(1 0 0 / 0.04);
+  --shadow-card: none;
+  --shadow-pop: 0 10px 40px rgb(0 0 0 / 0.5), 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --shadow-thumb: 0 3px 8px rgb(0 0 0 / 0.15), 0 3px 1px rgb(0 0 0 / 0.06);
+  --highlight: transparent;
+  --bar: rgb(22 22 23 / 0.8);
+  --ios-green: #30d158; --ios-orange: #ff9f0a; --ios-yellow: #ffd60a; --ios-red: #ff453a;
+  --ios-blue: #0a84ff; --ios-cyan: #64d2ff; --ios-teal: #40c8e0; --ios-indigo: #5e5ce6;
+  --ios-purple: #bf5af2; --ios-pink: #ff375f; --ios-gray: #8e8e93;
 }
 
 @theme inline {
@@ -122,8 +131,8 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --font-sans: var(--font-inter), 'Inter', system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', var(--font-inter), system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, var(--font-jetbrains-mono), monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -162,6 +171,96 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* Tailwind hues remapped to iOS system colours so ad-hoc status colours
+   across pages (green-500, amber-400, violet-500…) match the platform. */
+@theme inline {
+  --color-green-300: var(--ios-green);
+  --color-green-400: var(--ios-green);
+  --color-green-500: var(--ios-green);
+  --color-green-600: var(--ios-green);
+  --color-green-700: var(--ios-green);
+  --color-emerald-300: var(--ios-green);
+  --color-emerald-400: var(--ios-green);
+  --color-emerald-500: var(--ios-green);
+  --color-emerald-600: var(--ios-green);
+  --color-emerald-700: var(--ios-green);
+  --color-lime-300: var(--ios-green);
+  --color-lime-400: var(--ios-green);
+  --color-lime-500: var(--ios-green);
+  --color-lime-600: var(--ios-green);
+  --color-lime-700: var(--ios-green);
+  --color-orange-300: var(--ios-orange);
+  --color-orange-400: var(--ios-orange);
+  --color-orange-500: var(--ios-orange);
+  --color-orange-600: var(--ios-orange);
+  --color-orange-700: var(--ios-orange);
+  --color-amber-300: var(--ios-orange);
+  --color-amber-400: var(--ios-orange);
+  --color-amber-500: var(--ios-orange);
+  --color-amber-600: var(--ios-orange);
+  --color-amber-700: var(--ios-orange);
+  --color-yellow-300: var(--ios-yellow);
+  --color-yellow-400: var(--ios-yellow);
+  --color-yellow-500: var(--ios-yellow);
+  --color-yellow-600: var(--ios-yellow);
+  --color-yellow-700: var(--ios-yellow);
+  --color-red-300: var(--ios-red);
+  --color-red-400: var(--ios-red);
+  --color-red-500: var(--ios-red);
+  --color-red-600: var(--ios-red);
+  --color-red-700: var(--ios-red);
+  --color-rose-300: var(--ios-red);
+  --color-rose-400: var(--ios-red);
+  --color-rose-500: var(--ios-red);
+  --color-rose-600: var(--ios-red);
+  --color-rose-700: var(--ios-red);
+  --color-blue-300: var(--ios-blue);
+  --color-blue-400: var(--ios-blue);
+  --color-blue-500: var(--ios-blue);
+  --color-blue-600: var(--ios-blue);
+  --color-blue-700: var(--ios-blue);
+  --color-sky-300: var(--ios-cyan);
+  --color-sky-400: var(--ios-cyan);
+  --color-sky-500: var(--ios-cyan);
+  --color-sky-600: var(--ios-cyan);
+  --color-sky-700: var(--ios-cyan);
+  --color-cyan-300: var(--ios-cyan);
+  --color-cyan-400: var(--ios-cyan);
+  --color-cyan-500: var(--ios-cyan);
+  --color-cyan-600: var(--ios-cyan);
+  --color-cyan-700: var(--ios-cyan);
+  --color-teal-300: var(--ios-teal);
+  --color-teal-400: var(--ios-teal);
+  --color-teal-500: var(--ios-teal);
+  --color-teal-600: var(--ios-teal);
+  --color-teal-700: var(--ios-teal);
+  --color-indigo-300: var(--ios-indigo);
+  --color-indigo-400: var(--ios-indigo);
+  --color-indigo-500: var(--ios-indigo);
+  --color-indigo-600: var(--ios-indigo);
+  --color-indigo-700: var(--ios-indigo);
+  --color-violet-300: var(--ios-purple);
+  --color-violet-400: var(--ios-purple);
+  --color-violet-500: var(--ios-purple);
+  --color-violet-600: var(--ios-purple);
+  --color-violet-700: var(--ios-purple);
+  --color-purple-300: var(--ios-purple);
+  --color-purple-400: var(--ios-purple);
+  --color-purple-500: var(--ios-purple);
+  --color-purple-600: var(--ios-purple);
+  --color-purple-700: var(--ios-purple);
+  --color-fuchsia-300: var(--ios-purple);
+  --color-fuchsia-400: var(--ios-purple);
+  --color-fuchsia-500: var(--ios-purple);
+  --color-fuchsia-600: var(--ios-purple);
+  --color-fuchsia-700: var(--ios-purple);
+  --color-pink-300: var(--ios-pink);
+  --color-pink-400: var(--ios-pink);
+  --color-pink-500: var(--ios-pink);
+  --color-pink-600: var(--ios-pink);
+  --color-pink-700: var(--ios-pink);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -180,7 +279,7 @@
   }
 
   body {
-    font-feature-settings: 'cv11', 'ss01';
+    letter-spacing: -0.01em;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -201,20 +300,20 @@
   /* Refined scrollbars (desktop only — keep native on touch devices) */
   @media (hover: hover) and (pointer: fine) {
     ::-webkit-scrollbar {
-      width: 10px;
-      height: 10px;
+      width: 8px;
+      height: 8px;
     }
     ::-webkit-scrollbar-track {
       background: transparent;
     }
     ::-webkit-scrollbar-thumb {
-      background: color-mix(in oklch, var(--foreground) 18%, transparent);
+      background: color-mix(in srgb, var(--foreground) 22%, transparent);
       border-radius: 8px;
       border: 2px solid transparent;
       background-clip: content-box;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: color-mix(in oklch, var(--foreground) 30%, transparent);
+      background: color-mix(in srgb, var(--foreground) 38%, transparent);
       background-clip: content-box;
       border: 2px solid transparent;
     }
@@ -222,8 +321,13 @@
 
   /* Selection */
   ::selection {
-    background: color-mix(in oklch, var(--foreground) 20%, transparent);
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
   }
+
+  /* Headings use SF Pro Display-style tight tracking. */
+  h1, h2, h3 { letter-spacing: -0.022em; }
+
+  button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
 }
 
 /* ─────────────────────────────────────────────
@@ -257,22 +361,35 @@
 
   /* Standard raised surface: every card/panel on every screen uses this so
      the whole app shares one elevation language. */
+  /* iOS inset-grouped surface: borderless white (or #1C1C1E) rounded card
+     sitting on the grouped background. Depth comes from the colour step,
+     not from outlines or shadows. */
   .panel {
-    border-radius: calc(var(--radius) + 2px);
-    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    border: 0 solid transparent;
     background: var(--card);
     color: var(--card-foreground);
-    box-shadow: var(--shadow-card), inset 0 1px 0 var(--highlight);
   }
 
-  /* Small uppercase eyebrow used for table headers and section labels. */
+  /* Grouped-table section header (footnote style). */
   .eyebrow {
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0;
     text-transform: uppercase;
     color: var(--muted-foreground);
   }
+
+  /* Translucent bar material (navigation / tab bars). */
+  .ios-bar {
+    background: var(--bar);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  /* Pressed-state dim used on tappable rows and buttons. */
+  .ios-press { transition: opacity 120ms ease, background-color 150ms ease, transform 120ms ease; }
+  .ios-press:active { opacity: 0.6; }
 
   .num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
@@ -287,7 +404,7 @@
   .gradient-border { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
   .hover-lift { transition: border-color 150ms ease; }
   @media (hover: hover) and (pointer: fine) {
-    .hover-lift:hover { border-color: color-mix(in oklch, var(--foreground) 20%, transparent); }
+    .hover-lift:hover { background-color: color-mix(in srgb, var(--card) 94%, var(--foreground)); }
   }
 
   /* Smooth fade-in animation */
@@ -307,7 +424,7 @@
     background-image: linear-gradient(
       90deg,
       transparent,
-      color-mix(in oklch, var(--foreground) 7%, transparent),
+      color-mix(in srgb, var(--foreground) 7%, transparent),
       transparent
     );
     background-size: 200% 100%;

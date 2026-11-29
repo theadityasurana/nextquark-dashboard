@@ -275,7 +275,7 @@ export function OverviewScreen() {
                   {topCompanies.map((c: any, i: number) => (
                     <div key={i} className="flex flex-col gap-2 px-5 py-3">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 text-[11px] font-semibold">{c.logoInitial}</div>
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold">{c.logoInitial}</div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium">{c.name}</p>
                           <p className="text-[11px] text-muted-foreground tabular-nums">{c.appsToday} applications</p>
@@ -427,7 +427,7 @@ export function OverviewScreen() {
                   {syncActivity.byCompany.map((c: any) => (
                     <div key={c.name} className="flex items-center gap-4 px-5 py-2.5 transition-colors hover:bg-muted/40">
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60 text-[10px] font-semibold">{c.initial}</div>
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-semibold">{c.initial}</div>
                         <span className="truncate text-[13px] font-medium">{c.name}</span>
                       </div>
                       <span className="w-20 text-right text-xs tabular-nums text-success">{c.added > 0 ? `+${c.added}` : "—"}</span>

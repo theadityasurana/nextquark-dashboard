@@ -77,7 +77,7 @@ function PlanTable({ plans, counts, fmt, free }: {
     <div className="overflow-x-auto">
     <table className="w-full min-w-[480px] text-sm">
       <thead>
-        <tr className="border-b border-border bg-muted/40">
+        <tr className="border-b border-border">
           <th className="eyebrow text-left px-5 py-2.5">Plan</th>
           <th className="eyebrow text-right px-4 py-2.5">Monthly</th>
           <th className="eyebrow text-right px-4 py-2.5">Quarterly</th>
@@ -375,7 +375,7 @@ export function PricingScreen() {
           <div className="max-h-[520px] overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-card">
-                <tr className="border-b border-border bg-muted/40">
+                <tr className="border-b border-border">
                   <th className="eyebrow px-5 py-2.5 text-left">Subscriber</th>
                   <th className="eyebrow px-4 py-2.5 text-left">Plan</th>
                   <th className="eyebrow hidden px-4 py-2.5 text-left sm:table-cell">Region</th>
@@ -417,7 +417,7 @@ export function PricingScreen() {
                           <span className="text-xs tabular-nums text-muted-foreground">
                             {user.subscription_end_date ? new Date(user.subscription_end_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
                           </span>
-                          {expired && <span className="rounded-full border border-destructive/25 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">Expired</span>}
+                          {expired && <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">Expired</span>}
                         </div>
                       </td>
                     </tr>

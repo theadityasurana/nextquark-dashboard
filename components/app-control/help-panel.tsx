@@ -26,7 +26,7 @@ export function HelpPanel() {
           <SheetDescription>Ask a developer for these instead.</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-5 px-4 pb-6">
-          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+          <div className="rounded-md bg-warning/10 p-3 text-xs">
             <p className="font-semibold">Prices can&apos;t be changed here.</p>
             <p className="text-muted-foreground mt-0.5">They come from App Store Connect and Google Play Console. A new plan needs new store products and an app update.</p>
           </div>

@@ -54,7 +54,7 @@ export function PreflightPanel({
 }) {
   if (!screenedAt) {
     return (
-      <div className="rounded-lg border border-dashed border-border p-6 text-center">
+      <div className="rounded-lg bg-muted/60 p-6 text-center">
         <p className="text-xs text-muted-foreground">
           Not screened yet. Pre-flight checks run when this application is dispatched.
         </p>
@@ -68,7 +68,7 @@ export function PreflightPanel({
     <div className="flex flex-col gap-4">
       {/* The verdict, when it blocks. */}
       {blocked && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+        <div className="rounded-lg bg-destructive/10 p-3">
           <div className="mb-1 flex items-center gap-2">
             <CircleSlash className="h-3.5 w-3.5 shrink-0 text-destructive" />
             <span className="text-xs font-semibold text-destructive">

@@ -225,7 +225,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/60">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
             <QrCode className="h-4 w-4 text-primary" />
           </div>
           <div className="min-w-0">
@@ -237,7 +237,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
       </div>
 
       {data?.error && (
-        <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive/80">
+        <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive/80">
           {data.error}. Confirm <code className="font-mono">download_link_visits</code> exists and the service role can read it.
         </p>
       )}
@@ -320,7 +320,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
           <div className="max-h-72 overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-card">
-                <tr className="border-b border-border bg-muted/40 text-left">
+                <tr className="border-b border-border text-left">
                   <th className="eyebrow px-5 py-2.5">When (IST)</th>
                   <th className="eyebrow px-3 py-2.5">Place</th>
                   <th className="eyebrow px-3 py-2.5">Source</th>
@@ -335,7 +335,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
                     <td className="whitespace-nowrap px-5 py-2.5 text-xs tabular-nums text-muted-foreground">{formatIst(row.created_at)}</td>
                     <td className="min-w-[12rem] px-3 py-2.5 text-[13px]">{placeLine(row) || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">
-                      <span className="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10.5px]">{locColumnLabel(row.place_source, row.location_source)}</span>
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10.5px]">{locColumnLabel(row.place_source, row.location_source)}</span>
                     </td>
                     <td className="px-5 py-2.5 text-xs capitalize text-muted-foreground">{row.device_type || "—"}</td>
                   </tr>

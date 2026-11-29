@@ -376,7 +376,7 @@ export function QueueScreen() {
           description="How the background worker picks up pending applications"
           actions={
             (autoStart || premiumOnly) ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
                 {autoStart && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
                 {autoStart && premiumOnly ? "Auto · premium only" : autoStart ? "Auto-starting all" : "Premium filter on"}
               </span>
@@ -405,7 +405,7 @@ export function QueueScreen() {
           <div className="flex flex-col gap-3 px-5 py-4">
             <div className="flex items-center justify-between">
               <p className="flex items-center gap-1.5 text-[13px] font-medium">Concurrency <InfoTip text="The maximum number of applications running at once, across the worker and manual starts." /></p>
-              <span className="num rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-semibold">{maxConcurrent}</span>
+              <span className="num rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{maxConcurrent}</span>
             </div>
             <input
               type="range" min={1} max={50} value={maxConcurrent}
@@ -533,7 +533,7 @@ export function QueueScreen() {
 
                 {/* OTP input */}
                 {app.status === 'awaiting_otp' && (
-                  <div className="mx-5 mb-3 rounded-lg border border-orange-500/25 bg-orange-500/5 p-3" onClick={(e) => e.stopPropagation()}>
+                  <div className="mx-5 mb-3 rounded-lg bg-orange-500/10 p-3" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-2">
                       <Input placeholder="Enter OTP…" className="h-8 text-xs flex-1 min-w-0 sm:max-w-xs" value={otpInputs[app.id] || ''} onChange={(e) => setOtpInputs(prev => ({ ...prev, [app.id]: e.target.value }))} />
                       <Button size="sm" className="h-8 text-xs gap-1 shrink-0" disabled={!otpInputs[app.id] || savingOtp[app.id]} onClick={() => handleSaveOtp(app.id, otpInputs[app.id])}>
@@ -547,7 +547,7 @@ export function QueueScreen() {
 
                 {/* CAPTCHA */}
                 {app.status === 'awaiting_captcha' && (
-                  <div className="mx-5 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 p-3" onClick={(e) => e.stopPropagation()}>
+                  <div className="mx-5 mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-destructive/10 p-3" onClick={(e) => e.stopPropagation()}>
                     <p className="text-[11px] text-muted-foreground flex-1 min-w-48">Browser session is live. Solve the CAPTCHA, then mark it solved.</p>
                     {app.live_url && (
                       <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => window.open(app.live_url!, '_blank')}>

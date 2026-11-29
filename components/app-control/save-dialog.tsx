@@ -136,13 +136,13 @@ export function SaveDialog({
         )}
 
         {stage.s === "error" && (
-          <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive flex gap-2"><XCircle className="h-4 w-4 mt-0.5 shrink-0" />{stage.message}</div>
+          <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive flex gap-2"><XCircle className="h-4 w-4 mt-0.5 shrink-0" />{stage.message}</div>
         )}
 
         {stage.s === "invalid" && (
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-destructive">Fix these before saving:</p>
-            <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+            <ul className="flex flex-col gap-1 rounded-md bg-destructive/10 p-3 text-xs text-destructive">
               {stage.problems.map((p, i) => <li key={`p${i}`} className="font-mono">{p}</li>)}
               {stage.errors.map((e, i) => <li key={`e${i}`}><code className="font-mono">{e.path.join(".")}</code>: {e.message}</li>)}
             </ul>
@@ -151,7 +151,7 @@ export function SaveDialog({
 
         {stage.s === "conflict" && (
           <div className="flex flex-col gap-3">
-            <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm flex gap-2">
+            <div className="rounded-md bg-warning/10 p-3 text-sm flex gap-2">
               <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning" />
               <div>
                 <p className="font-medium">Someone else saved this section while you were editing.</p>
@@ -180,13 +180,13 @@ export function SaveDialog({
               <DiffView before={base.value} after={next} empty="No changes: this matches what's saved." />
             </div>
             {warnings.length > 0 && (
-              <ul className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+              <ul className="flex flex-col gap-1 rounded-md bg-warning/10 p-3 text-xs">
                 {warnings.map((w, i) => <li key={i} className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning mt-px" /><span><code className="font-mono">{w.path.join(".")}</code>: {w.message}</span></li>)}
               </ul>
             )}
-            {reminder && <p className="rounded-md border border-primary/30 bg-primary/10 p-3 text-xs">{reminder}</p>}
+            {reminder && <p className="rounded-md bg-primary/10 p-3 text-xs">{reminder}</p>}
             {needsAck && (
-              <label className="flex gap-2.5 rounded-md border border-warning/50 bg-warning/5 p-3 cursor-pointer">
+              <label className="flex gap-2.5 rounded-md bg-warning/10 p-3 cursor-pointer">
                 <Checkbox checked={ack} onCheckedChange={c => setAck(c === true)} className="mt-0.5" />
                 <span className="text-sm">
                   <span className="flex items-center gap-1.5 font-medium"><ShieldAlert className="h-4 w-4 text-warning" /> I understand what users will see:</span>

@@ -80,7 +80,7 @@ export function SectionHistory({ sectionKey }: { sectionKey: string }) {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm flex items-start gap-2.5">
+        <div className="rounded-lg bg-destructive/10 p-4 text-sm flex items-start gap-2.5">
           <AlertTriangle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
           <div className="flex-1"><p className="font-medium text-destructive">Couldn&apos;t load history</p><p className="text-xs text-muted-foreground mt-0.5">{error}</p></div>
           <Button size="sm" variant="outline" onClick={load}>Try again</Button>
@@ -90,7 +90,7 @@ export function SectionHistory({ sectionKey }: { sectionKey: string }) {
       {loading && !history ? (
         <div className="flex flex-col gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
       ) : history && history.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No history yet.</div>
+        <div className="rounded-lg bg-muted/60 p-8 text-center text-sm text-muted-foreground">No history yet.</div>
       ) : history && row ? (
         <ol className="flex flex-col gap-2">
           {history.map(h => {
@@ -188,7 +188,7 @@ function ConfirmRestore({ sectionKey, row, pending, onClose, onDone }: {
             <DiffView before={row.value} after={pending.target} empty="No changes: the section already has this value." />
           </div>
           {impact.length > 0 && (
-            <label className="flex gap-2.5 rounded-md border border-warning/50 bg-warning/5 p-3 cursor-pointer">
+            <label className="flex gap-2.5 rounded-md bg-warning/10 p-3 cursor-pointer">
               <Checkbox checked={ack} onCheckedChange={c => setAck(c === true)} className="mt-0.5" />
               <span className="text-sm">
                 <span className="flex items-center gap-1.5 font-medium"><ShieldAlert className="h-4 w-4 text-warning" /> I understand what users will see:</span>
@@ -200,7 +200,7 @@ function ConfirmRestore({ sectionKey, row, pending, onClose, onDone }: {
             <Label htmlFor="rc-restore-note" className="text-xs">Note for history</Label>
             <Input id="rc-restore-note" value={note} maxLength={500} onChange={e => setNote(e.target.value)} />
           </div>
-          {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">{error}</p>}
+          {error && <p className="rounded-md bg-destructive/10 p-3 text-xs text-destructive">{error}</p>}
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>

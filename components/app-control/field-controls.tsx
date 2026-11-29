@@ -260,7 +260,7 @@ function TextListControl({ value, onChange, def, section, ctx }: FieldProps) {
         <span className="text-[11px] text-muted-foreground">{items.length} {d.itemLabel}{items.length === 1 ? "" : "s"}</span>
       </div>
       {items.some(t => findPlaceholders(t).length > 0) && (
-        <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs">
+        <div className="rounded-md bg-muted px-3 py-2 text-xs">
           <span className="text-xs text-muted-foreground">Placeholders</span>
           <ol className="mt-1 list-decimal pl-4 space-y-0.5">
             {items.map((t, i) => <li key={i}><HighlightedText text={t} section={section} path={[...def.path, String(i)]} /></li>)}
@@ -295,7 +295,7 @@ function OrderedSetControl({ value, onChange, options }: FieldProps & { options:
         />
       )}
       {excluded.map(v => (
-        <label key={v} className="flex items-center gap-2 rounded-md border border-dashed border-border px-1.5 py-1.5 pl-7 text-sm text-muted-foreground cursor-pointer hover:bg-muted/30">
+        <label key={v} className="flex items-center gap-2 rounded-md bg-muted/60 px-1.5 py-1.5 pl-7 text-sm text-muted-foreground cursor-pointer hover:bg-muted/30">
           <Checkbox checked={false} onCheckedChange={() => onChange([...included, v])} />
           <span className="truncate">{labelOf(v)}</span>
           <span className="ml-auto text-xs pr-2">not shown</span>
