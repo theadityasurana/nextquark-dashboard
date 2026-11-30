@@ -5,11 +5,17 @@
  * side (what people saw) comes from client_health_events.
  *
  * Needs SUPABASE_ACCESS_TOKEN (a personal access token from
- * supabase.com/dashboard/account/tokens). The logs endpoint accepts at most a
- * 24h window, which is exactly what the tab shows.
+ * supabase.com/dashboard/account/tokens).
  *
- * Each query runs on its own so one unexpected log field only blanks its own
- * panel, never the tab.
+ * Endpoint: GET /v1/projects/{ref}/analytics/endpoints/logs — ClickHouse SQL
+ * over one `logs` table (`source`, `timestamp`, `event_message`, and a
+ * string map `log_attributes`). Windows are capped at 24h. The API allows
+ * ~10 requests a minute, so the queries are few, results are cached here
+ * for a few minutes, and a rate-limited refresh keeps the last good result.
+ *
+ * Field names below were checked against this project's live logs on
+ * 2026-12-01. Each query fails on its own, so one changed field only blanks
+ * its own panel.
  */
 
 export const PROJECT_REF = "widujxpahzlpegzjjpqp"
@@ -17,126 +23,153 @@ export const PROJECT_REF = "widujxpahzlpegzjjpqp"
 type Row = Record<string, unknown>
 export type LogResult<T> = { ok: true; rows: T[] } | { ok: false; error: string }
 
-// The request/response/JWT columns are nested repeated records; unnest once here.
-const EDGE = `
-  from edge_logs as t
-  cross join unnest(t.metadata) as m
-  cross join unnest(m.request) as r
-  cross join unnest(m.response) as res
-`
-const LAST_HOUR = "t.timestamp > timestamp_sub(current_timestamp(), interval 1 hour)"
-const FAILED = "(res.status_code >= 500 or res.status_code = 429)"
-const SERVICE = `case
-    when starts_with(r.path, '/auth/v1') then 'auth'
-    when starts_with(r.path, '/rest/v1') then 'postgrest'
-    when starts_with(r.path, '/storage/v1') then 'storage'
-    when starts_with(r.path, '/functions/v1') then 'functions'
-    when starts_with(r.path, '/realtime/v1') then 'realtime'
-    else 'other' end`
+const A = (key: string) => `log_attributes['${key}']`
+const STATUS = `toInt32OrZero(${A("response.status_code")})`
+const PATH = A("request.path")
+const SEARCH = A("request.search")
+const IP = A("request.headers.cf_connecting_ip")
+const SUBJECT = A("request.sb.jwt.authorization.payload.subject")
+const ROLE = A("request.sb.jwt.authorization.payload.role")
+const LAST_HOUR = "timestamp > now() - INTERVAL 1 HOUR"
+const FAILED = `(${STATUS} >= 500 or ${STATUS} = 429)`
+const SERVICE = `multiIf(
+    startsWith(${PATH}, '/auth/v1'), 'auth',
+    startsWith(${PATH}, '/rest/v1'), 'postgrest',
+    startsWith(${PATH}, '/storage/v1'), 'storage',
+    startsWith(${PATH}, '/functions/v1'), 'functions',
+    startsWith(${PATH}, '/realtime/v1'), 'realtime',
+    'other')`
+// Password, Apple/Google (id_token) and OAuth (pkce) sign-ins, plus sign-ups.
+const LOGIN = `((startsWith(${PATH}, '/auth/v1/token') and match(${SEARCH}, 'grant_type=(password|id_token|pkce)')) or startsWith(${PATH}, '/auth/v1/signup'))`
+const LOGIN_BAD = `(${LOGIN} and ${FAILED})`
+const USER_FAILED = `${FAILED} and ${ROLE} = 'authenticated' and ${SUBJECT} != ''`
+// Real people only: the dashboard and workers call with the service role.
+const PERSON_TRAFFIC = `${ROLE} != 'service_role'`
+// A person: their account when signed in, else their IP.
+const PERSON = `if(${SUBJECT} != '', ${SUBJECT}, concat('ip:', ${IP}))`
+const ORIGIN_MS = `toFloat64OrZero(${A("response.origin_time")})`
+// Waited on a spinner: over 10s, or the gateway gave up (504, Cloudflare 520–524).
+const SLOW = `(${ORIGIN_MS} > 10000 or ${STATUS} = 504 or (${STATUS} >= 520 and ${STATUS} <= 524))`
+const JOBS_FEED = `(startsWith(${PATH}, '/rest/v1/rpc/search_jobs') or startsWith(${PATH}, '/rest/v1/jobs') or startsWith(${PATH}, '/rest/v1/user_job_cache'))`
+const PROFILE = `startsWith(${PATH}, '/rest/v1/profiles')`
+const APP_PATH = `match(${PATH}, '^/(rest|auth|storage|functions)/v1/')`
+const IMPACT = {
+  affected: `${APP_PATH} and (${FAILED} or ${SLOW})`,
+  login_failed: LOGIN_BAD,
+  stuck_loading: `${APP_PATH} and ${SLOW}`,
+  no_jobs: `${JOBS_FEED} and (${FAILED} or ${SLOW})`,
+  profile_failed: `${PROFILE} and (${FAILED} or ${SLOW})`,
+}
+const IST_HOUR = `formatDateTime(toStartOfHour(timestamp, 'Asia/Kolkata'), '%Y-%m-%dT%H:00:00+05:30', 'Asia/Kolkata')`
 
 export const LOG_QUERIES = {
-  /** Requests and failures per Supabase service. */
+  /**
+   * Per service: requests, failures, and the distinct signed-in users and IPs
+   * behind the failures. The auth row also carries login-attempt outcomes.
+   */
   services: `
     select ${SERVICE} as service,
-      count(*) as requests,
-      sum(case when res.status_code >= 500 then 1 else 0 end) as errors_5xx,
-      sum(case when res.status_code >= 500 and ${LAST_HOUR} then 1 else 0 end) as errors_5xx_1h,
-      sum(case when res.status_code = 429 then 1 else 0 end) as rate_limited
-    ${EDGE}
+      count() as requests,
+      countIf(${STATUS} >= 500) as errors_5xx,
+      countIf(${STATUS} >= 500 and ${LAST_HOUR}) as errors_5xx_1h,
+      countIf(${STATUS} = 429) as rate_limited,
+      uniqExactIf(${SUBJECT}, ${USER_FAILED}) as users_24h,
+      uniqExactIf(${SUBJECT}, ${USER_FAILED} and ${LAST_HOUR}) as users_1h,
+      uniqExactIf(${IP}, ${FAILED} and ${IP} != '' and ${PERSON_TRAFFIC}) as ips_24h,
+      uniqExactIf(${IP}, ${FAILED} and ${IP} != '' and ${PERSON_TRAFFIC} and ${LAST_HOUR}) as ips_1h,
+      countIf(${LOGIN}) as login_attempts,
+      countIf(${LOGIN} and ${STATUS} >= 400 and ${STATUS} < 500 and ${STATUS} != 429) as login_rejected,
+      countIf(${LOGIN_BAD}) as login_failed,
+      countIf(${LOGIN_BAD} and ${LAST_HOUR}) as login_failed_1h,
+      uniqExactIf(${IP}, ${LOGIN_BAD} and ${IP} != '') as login_failed_ips,
+      uniqExactIf(${IP}, ${LOGIN_BAD} and ${IP} != '' and ${LAST_HOUR}) as login_failed_ips_1h
+    from logs
+    where source = 'edge_logs'
     group by service
-    order by requests desc`,
+    order by requests desc
+    limit 20`,
 
-  /** Distinct client IPs whose requests failed, per service. Covers signed-out people too. */
-  ips: `
-    select ${SERVICE} as service,
-      count(distinct h.cf_connecting_ip) as ips_24h,
-      count(distinct case when ${LAST_HOUR} then h.cf_connecting_ip end) as ips_1h
-    ${EDGE}
-    cross join unnest(r.headers) as h
-    where ${FAILED}
-    group by service`,
-
-  /** Distinct signed-in users whose requests failed (JWT subject). */
-  users: `
-    select ${SERVICE} as service,
-      count(distinct p.subject) as users_24h,
-      count(distinct case when ${LAST_HOUR} then p.subject end) as users_1h
-    ${EDGE}
-    cross join unnest(r.sb) as sb
-    cross join unnest(sb.jwt) as j
-    cross join unnest(j.authorization) as a
-    cross join unnest(a.payload) as p
-    where ${FAILED} and p.role = 'authenticated'
-    group by service`,
-
-  /** Login / sign-up attempts by outcome. 400s are wrong passwords, 5xx/429 are ours. */
-  logins: `
+  /**
+   * People hurt, last 24h and last hour: any failure or long wait, failed
+   * logins, long waits (loading screens), the jobs feed, the profile.
+   * A person is their account, or their IP when signed out.
+   */
+  impact: `
     select
-      case
-        when res.status_code < 300 then 'ok'
-        when res.status_code = 429 then 'rate_limited'
-        when res.status_code >= 500 then 'server_error'
-        else 'rejected' end as outcome,
-      count(*) as attempts,
-      sum(case when ${LAST_HOUR} then 1 else 0 end) as attempts_1h,
-      count(distinct h.cf_connecting_ip) as ips
-    ${EDGE}
-    cross join unnest(r.headers) as h
-    where (starts_with(r.path, '/auth/v1/token') and r.search like '%grant_type=password%')
-       or starts_with(r.path, '/auth/v1/signup')
-       or (starts_with(r.path, '/auth/v1/token') and r.search like '%grant_type=id_token%')
-       or (starts_with(r.path, '/auth/v1/token') and r.search like '%grant_type=pkce%')
-    group by outcome`,
+      ${Object.entries(IMPACT).map(([k, c]) => `uniqExactIf(${PERSON}, ${c}) as ${k}_24h,
+      uniqExactIf(${PERSON}, ${c} and ${LAST_HOUR}) as ${k}_1h,
+      uniqExactIf(${PERSON}, ${c} and ${SUBJECT} != '') as ${k}_signed_in`).join(",\n      ")}
+    from logs
+    where source = 'edge_logs' and ${PERSON_TRAFFIC}
+    limit 1`,
+
+  /** The same, per IST hour. */
+  impact_timeline: `
+    select ${IST_HOUR} as hour,
+      ${Object.entries(IMPACT).map(([k, c]) => `uniqExactIf(${PERSON}, ${c}) as ${k}`).join(",\n      ")}
+    from logs
+    where source = 'edge_logs' and ${PERSON_TRAFFIC}
+    group by hour
+    order by hour
+    limit 100`,
+
+  /** Hourly failed requests per service (IST hours). */
+  timeline: `
+    select ${IST_HOUR} as hour, ${SERVICE} as service, count() as n
+    from logs
+    where source = 'edge_logs' and ${FAILED}
+    group by hour, service
+    order by hour
+    limit 500`,
 
   /** Failing endpoints. */
   paths: `
-    select ${SERVICE} as service, r.method as method,
-      regexp_replace(r.path, '[0-9a-f]{8}-[0-9a-f-]{27}', ':id') as path,
-      res.status_code as status, count(*) as n, max(t.timestamp) as last_at
-    ${EDGE}
-    where ${FAILED}
+    select ${SERVICE} as service, ${A("request.method")} as method,
+      replaceRegexpAll(${PATH}, '[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}', ':id') as path,
+      ${STATUS} as status,
+      count() as n,
+      uniqExactIf(${SUBJECT}, ${ROLE} = 'authenticated' and ${SUBJECT} != '') as users,
+      max(timestamp) as last_at
+    from logs
+    where source = 'edge_logs' and ${FAILED}
     group by service, method, path, status
     order by n desc
     limit 15`,
 
-  /** Hourly failed requests per service. */
-  timeline: `
-    select timestamp_trunc(t.timestamp, hour) as hour, ${SERVICE} as service, count(*) as n
-    ${EDGE}
-    where ${FAILED}
-    group by hour, service
-    order by hour`,
-
   /** Postgres errors, fatals and panics (connection exhaustion, timeouts…). */
   postgres: `
-    select p.error_severity as severity,
-      substr(t.event_message, 1, 160) as message,
-      count(*) as n,
-      sum(case when ${LAST_HOUR} then 1 else 0 end) as n_1h,
-      max(t.timestamp) as last_at
-    from postgres_logs as t
-    cross join unnest(t.metadata) as m
-    cross join unnest(m.parsed) as p
-    where p.error_severity in ('ERROR', 'FATAL', 'PANIC')
+    select ${A("parsed.error_severity")} as severity,
+      substring(event_message, 1, 160) as message,
+      count() as n,
+      countIf(${LAST_HOUR}) as n_1h,
+      max(timestamp) as last_at
+    from logs
+    where source = 'postgres_logs' and ${A("parsed.error_severity")} in ('ERROR', 'FATAL', 'PANIC')
     group by severity, message
     order by n desc
     limit 15`,
 
-  /** Auth server errors (GoTrue's own log, beyond the gateway status). */
+  /** Auth server errors (its own log, beyond the gateway status). */
   auth: `
-    select coalesce(m.error, m.msg, substr(t.event_message, 1, 160)) as message,
-      m.status as status, count(*) as n,
-      sum(case when ${LAST_HOUR} then 1 else 0 end) as n_1h,
-      max(t.timestamp) as last_at
-    from auth_logs as t
-    cross join unnest(t.metadata) as m
-    where m.level in ('error', 'fatal') or safe_cast(m.status as int64) >= 500
-    group by message, status
+    select
+      substring(if(${A("error")} != '', ${A("error")}, if(${A("msg")} != '', ${A("msg")}, event_message)), 1, 160) as message,
+      ${A("error_code")} as error_code,
+      toInt32OrZero(${A("status")}) as status,
+      ${A("path")} as path,
+      count() as n,
+      countIf(${LAST_HOUR}) as n_1h,
+      uniqExactIf(${A("user_id")}, ${A("user_id")} != '') as users,
+      max(timestamp) as last_at
+    from logs
+    where source = 'auth_logs'
+      and (${A("level")} in ('error', 'fatal') or toInt32OrZero(${A("status")}) >= 500)
+    group by message, error_code, status, path
     order by n desc
     limit 15`,
 } as const
 
 export type LogQueryName = keyof typeof LOG_QUERIES
+export type SupabaseLogs = Record<LogQueryName, LogResult<Row>> & { fetchedAt: string }
 
 export function logsConfigured(): boolean {
   return !!process.env.SUPABASE_ACCESS_TOKEN
@@ -145,21 +178,21 @@ export function logsConfigured(): boolean {
 async function runLogQuery(sql: string, start: Date, end: Date): Promise<LogResult<Row>> {
   const token = process.env.SUPABASE_ACCESS_TOKEN
   if (!token) return { ok: false, error: "SUPABASE_ACCESS_TOKEN is not set" }
-  const url = new URL(`https://api.supabase.com/v1/projects/${PROJECT_REF}/analytics/endpoints/logs.all`)
+  const url = new URL(`https://api.supabase.com/v1/projects/${PROJECT_REF}/analytics/endpoints/logs`)
   url.searchParams.set("sql", sql)
   url.searchParams.set("iso_timestamp_start", start.toISOString())
   url.searchParams.set("iso_timestamp_end", end.toISOString())
   try {
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(25_000),
       cache: "no-store",
     })
-    const body = (await res.json().catch(() => null)) as { result?: Row[]; error?: unknown } | null
+    const body = (await res.json().catch(() => null)) as { result?: Row[]; error?: unknown; message?: string } | null
     if (!res.ok || !body || body.error) {
-      const err = body?.error
+      const err = body?.error ?? body?.message
       const msg = typeof err === "string" ? err : err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : `HTTP ${res.status}`
-      return { ok: false, error: msg.slice(0, 300) }
+      return { ok: false, error: res.status === 429 ? "Supabase logs API rate limit hit; try again in a minute" : msg.slice(0, 300) }
     }
     return { ok: true, rows: body.result ?? [] }
   } catch (e) {
@@ -167,11 +200,31 @@ async function runLogQuery(sql: string, start: Date, end: Date): Promise<LogResu
   }
 }
 
-/** Runs every log query over the last 24h. */
-export async function loadSupabaseLogs(): Promise<Record<LogQueryName, LogResult<Row>>> {
-  const end = new Date()
-  const start = new Date(end.getTime() - 24 * 3600_000 + 60_000) // keep inside the 24h limit
-  const names = Object.keys(LOG_QUERIES) as LogQueryName[]
-  const results = await Promise.all(names.map((n) => runLogQuery(LOG_QUERIES[n], start, end)))
-  return Object.fromEntries(names.map((n, i) => [n, results[i]])) as Record<LogQueryName, LogResult<Row>>
+const CACHE_MS = 3 * 60_000
+let cached: SupabaseLogs | null = null
+let inFlight: Promise<SupabaseLogs> | null = null
+
+/**
+ * Runs every log query over the last 24h. Cached for a few minutes; a query
+ * that fails on refresh keeps its last good result.
+ */
+export function loadSupabaseLogs(): Promise<SupabaseLogs> {
+  if (cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_MS) return Promise.resolve(cached)
+  if (inFlight) return inFlight
+  inFlight = (async () => {
+    const end = new Date()
+    const start = new Date(end.getTime() - 24 * 3600_000 + 60_000) // inside the 24h cap after minute rounding
+    const names = Object.keys(LOG_QUERIES) as LogQueryName[]
+    const results = await Promise.all(names.map((n) => runLogQuery(LOG_QUERIES[n], start, end)))
+    const next = { fetchedAt: end.toISOString() } as SupabaseLogs
+    names.forEach((n, i) => {
+      const prev = cached?.[n]
+      next[n] = !results[i].ok && prev?.ok ? prev : results[i]
+    })
+    cached = next
+    return next
+  })().finally(() => {
+    inFlight = null
+  })
+  return inFlight
 }
