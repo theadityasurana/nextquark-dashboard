@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { sendEmail, getTemplate, renderTemplate, getUserEmails } from '@/lib/email-service'
+import { fetchAllAuthUsers } from "@/lib/auth-users"
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,8 +17,7 @@ export async function GET(req: Request) {
 
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
 
-  const { data: authData } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
-  const inactiveAuthUsers = (authData?.users || []).filter(
+  const inactiveAuthUsers = (await fetchAllAuthUsers(supabase)).filter(
     (u) => u.last_sign_in_at && u.last_sign_in_at < cutoff
   )
 
@@ -49,8 +49,7 @@ export async function POST(req: Request) {
     if (!template) return NextResponse.json({ error: 'inactivity_nudge template not found' }, { status: 404 })
 
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
-    const { data: authData } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
-    const inactiveAuthUsers = (authData?.users || []).filter(
+    const inactiveAuthUsers = (await fetchAllAuthUsers(supabase)).filter(
       (u) => u.last_sign_in_at && u.last_sign_in_at < cutoff
     )
     const inactiveEmails = new Set(inactiveAuthUsers.map((u) => u.email))

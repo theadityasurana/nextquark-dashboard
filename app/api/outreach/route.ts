@@ -11,7 +11,7 @@ export const maxDuration = 300
 const clampDays = (v: unknown) => Math.min(99999, Math.max(1, Number(v) || 7))
 
 /** The window's rows, shared for a minute (building them reads every auth user plus four tables). */
-const rowsFor = (days: number) => cachedValue(`outreach:${days}`, 60_000, () => loadOutreachRows(createAdminClient(), days))
+const rowsFor = (days: number) => cachedValue(`outreach:${days}`, 60_000, () => loadOutreachRows(createAdminClient(), days), { staleWhileRevalidate: true })
 
 /**
  * GET /api/outreach?days=7&filter=todo|done|all|returning&q=&page=1&limit=20

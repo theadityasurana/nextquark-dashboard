@@ -75,3 +75,29 @@ describe("cachedValue", () => {
     expect(await cachedValue("k", 1000, async () => { throw new Error("521") })).toBe(1)
   })
 })
+
+describe("cachedValue with staleWhileRevalidate", () => {
+  beforeEach(() => vi.useRealTimers())
+
+  it("answers from the last value at once and refreshes behind it", async () => {
+    clearServerCache()
+    expect(await cachedValue("swr", 1, async () => "old", { staleWhileRevalidate: true })).toBe("old")
+    await new Promise((r) => setTimeout(r, 5))
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const served = await cachedValue("swr", 1, async () => { await gate; return "new" }, { staleWhileRevalidate: true })
+    expect(served).toBe("old")
+    release()
+    await new Promise((r) => setTimeout(r, 5))
+    expect(await cachedValue("swr", 60_000, async () => "unused", { staleWhileRevalidate: true })).toBe("new")
+  })
+
+  it("keeps the last value if the refresh fails", async () => {
+    clearServerCache()
+    await cachedValue("swr2", 1, async () => "good", { staleWhileRevalidate: true })
+    await new Promise((r) => setTimeout(r, 5))
+    expect(await cachedValue("swr2", 1, async () => { throw new Error("521") }, { staleWhileRevalidate: true })).toBe("good")
+    await new Promise((r) => setTimeout(r, 5))
+    expect(await cachedValue("swr2", 1, async () => { throw new Error("521") }, { staleWhileRevalidate: true })).toBe("good")
+  })
+})

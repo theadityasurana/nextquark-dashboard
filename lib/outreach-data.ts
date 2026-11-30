@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { formatPhone, whatsappLink, type FormattedPhone, type LlmKeys, type OutreachProfile } from "@/lib/outreach"
+import { listAllAuthUsers } from "@/lib/auth-users"
 
 export interface OutreachRow {
   userId: string
@@ -40,22 +41,27 @@ function firstNameOf(full: string, email: string | null): string {
   return local ? local.charAt(0).toUpperCase() + local.slice(1).toLowerCase() : "there"
 }
 
+/** Runs the per-150-id queries 6 at a time (they used to run one after another: ~88 round trips). */
 async function inChunks<T>(ids: string[], fetchChunk: (chunk: string[]) => Promise<T[]>): Promise<T[]> {
-  const out: T[] = []
-  for (let i = 0; i < ids.length; i += 150) out.push(...(await fetchChunk(ids.slice(i, i + 150))))
-  return out
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150))
+  const results: T[][] = new Array(chunks.length)
+  let next = 0
+  const worker = async () => {
+    while (next < chunks.length) {
+      const i = next++
+      results[i] = await fetchChunk(chunks[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, chunks.length) }, worker))
+  return results.flat()
 }
 
 /** Everyone who signed up in the last `days` days, with their activity and outreach state. */
 export async function loadOutreachRows(supabase: SupabaseClient, days: number): Promise<OutreachRow[]> {
   const since = Date.now() - days * 24 * 60 * 60 * 1000
   const users: Array<{ id: string; email?: string; phone?: string; created_at: string; last_sign_in_at?: string | null; user_metadata?: Record<string, unknown> }> = []
-  for (let page = 1; ; page++) {
-    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 })
-    if (error) throw new Error(error.message)
-    users.push(...data.users.filter((u) => new Date(u.created_at).getTime() >= since))
-    if (data.users.length < 1000) break
-  }
+  users.push(...(await listAllAuthUsers(supabase)).filter((u) => new Date(u.created_at).getTime() >= since))
   const ids = users.map((u) => u.id)
   if (!ids.length) return []
 

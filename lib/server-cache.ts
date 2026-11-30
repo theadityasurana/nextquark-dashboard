@@ -79,15 +79,38 @@ export async function cachedRoute(request: Request, ttlMs: number, handler: Hand
 }
 
 /** The same idea for one value inside a route: fresh within the TTL, last good value on failure. */
-export async function cachedValue<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+export async function cachedValue<T>(
+  key: string,
+  ttlMs: number,
+  load: () => Promise<T>,
+  opts: { staleWhileRevalidate?: boolean } = {},
+): Promise<T> {
   const entry = entries.get(key)
-  if (entry && Date.now() - entry.storedAt < ttlMs) return entry.body as T
-  try {
-    const running = (inFlight.get(key) as Promise<T> | undefined) ?? load()
+  const age = entry ? Date.now() - entry.storedAt : Infinity
+  if (entry && age < ttlMs) return entry.body as T
+  const start = () => {
+    const existing = inFlight.get(key) as Promise<T> | undefined
+    if (existing) return existing
+    const running = load()
+      .then((body) => {
+        entries.set(key, { body, storedAt: Date.now() })
+        return body
+      })
+      .finally(() => inFlight.delete(key))
     inFlight.set(key, running)
-    const body = await running.finally(() => inFlight.delete(key))
-    entries.set(key, { body, storedAt: Date.now() })
-    return body
+    return running
+  }
+  // Slow loads (thousands of users, many queries): answer from the last good
+  // value at once and refresh behind it, so a page never waits on the reload.
+  if (opts.staleWhileRevalidate && entry && age < MAX_STALE_MS) {
+    const refresh = start().catch(() => {})
+    try {
+      after(() => refresh)
+    } catch {}
+    return entry.body as T
+  }
+  try {
+    return await start()
   } catch (err) {
     if (entry) return entry.body as T
     throw err

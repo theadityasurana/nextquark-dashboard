@@ -2,6 +2,7 @@ import { cachedRoute, cachedValue, invalidateCached } from "@/lib/server-cache"
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
 import { startOfTodayIst } from "@/lib/ist"
+import { listAllAuthUsers } from "@/lib/auth-users"
 
 // PostgREST caps responses at 1000 rows, so these page through.
 async function collectIds(supabase: ReturnType<typeof createAdminClient>, table: string, column: string): Promise<Set<string>> {
@@ -41,16 +42,7 @@ type AuthUser = Awaited<ReturnType<ReturnType<typeof createAdminClient>['auth'][
 
 /** Every auth user, paged from GoTrue and shared for 2 minutes across requests. */
 function allAuthUsers(supabase: ReturnType<typeof createAdminClient>): Promise<AuthUser[]> {
-  return cachedValue('auth-users', 2 * 60_000, async () => {
-    const out: AuthUser[] = []
-    for (let page = 1; page < 200; page++) {
-      const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 })
-      if (error) throw new Error(error.message)
-      out.push(...data.users)
-      if (data.users.length < 1000) break
-    }
-    return out
-  })
+  return listAllAuthUsers(supabase)
 }
 
 const slim = (user: AuthUser) => ({

@@ -2,23 +2,14 @@ import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
 import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, type SubscriptionRow } from "@/lib/plans"
+import { listAllAuthUsers } from "@/lib/auth-users"
 
 // Plan counts and MRR, computed with the app's own rules (lib/plans.ts):
 // the plan is subscription_plan, a lapsed plan is not paying, quarterly
 // revenue counts as a third per month, region is pricing_region.
 
 async function getAllAuthUsers(supabase: ReturnType<typeof createAdminClient>): Promise<number> {
-  // Supabase auth.admin.listUsers max perPage is 1000, no total field in response.
-  let total = 0
-  let page = 1
-  while (true) {
-    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 })
-    if (error || !data?.users) break
-    total += data.users.length
-    if (data.users.length < 1000) break
-    page++
-  }
-  return total
+  return (await listAllAuthUsers(supabase)).length
 }
 
 async function getAllProfiles(supabase: ReturnType<typeof createAdminClient>) {

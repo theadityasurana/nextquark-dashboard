@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
 import { createClient } from '@supabase/supabase-js'
+import { fetchAllAuthUsers } from '@/lib/auth-users'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -106,12 +107,16 @@ export interface UserWithEmails {
 }
 
 export async function getAllUsersWithEmails(): Promise<UserWithEmails[]> {
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, email, first_name')
+  // Paged: a plain select stops at 1,000 rows, so broadcasts reached only the first 1,000 users.
+  const profiles: Array<{ id: string; email: string; first_name: string }> = []
+  for (let from = 0; from < 200_000; from += 1000) {
+    const { data, error } = await supabase.from('profiles').select('id, email, first_name').order('id').range(from, from + 999)
+    if (error) throw new Error(error.message)
+    profiles.push(...(data ?? []))
+    if (!data || data.length < 1000) break
+  }
 
-  const { data: authData } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 })
-  const authEmailMap = new Map((authData?.users || []).map((u) => [u.id, u.email]))
+  const authEmailMap = new Map((await fetchAllAuthUsers(supabase)).map((u) => [u.id, u.email]))
 
   return (profiles || []).map((p) => {
     const authEmail = authEmailMap.get(p.id)
