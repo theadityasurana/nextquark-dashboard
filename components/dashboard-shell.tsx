@@ -9,7 +9,7 @@ import { useTheme } from "@/components/theme-provider"
 import {
   LayoutDashboard, Zap, Users, Building2, Briefcase, Bot,
   ScrollText, Settings, LogOut, Menu, Search, ChevronRight, PanelLeftClose, PanelLeftOpen,
-  Mail, DollarSign, Globe, Sun, Moon, BellRing, Brain, TrendingUp, SlidersHorizontal, MessageCircle,
+  Mail, DollarSign, Globe, Sun, Moon, BellRing, Brain, TrendingUp, SlidersHorizontal, MessageCircle, ShieldAlert,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command"
@@ -49,6 +49,8 @@ const navGroups: { title: string; items: NavItem[] }[] = [
     items: [
       // What the system kept from past runs (answer bank, portal lessons).
       { label: "Learning", href: "/learning", icon: Brain },
+      // Who Supabase / Auth / Postgres problems actually hurt.
+      { label: "Downtime", href: "/downtime", icon: ShieldAlert },
     ],
   },
 ]
