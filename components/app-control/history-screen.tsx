@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { format, formatDistanceToNow } from "date-fns"
+import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 import { AlertTriangle, ArrowLeft, ChevronDown, Loader2, Pencil, RefreshCw, RotateCcw, ShieldAlert, Undo2 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -19,6 +19,7 @@ import { ApiError, errorMessage, rcApi } from "./api"
 import { DiffView } from "./diff-view"
 import { sectionHref } from "./overview-screen"
 import { savedMessage } from "./save-dialog"
+import { istString } from "@/lib/ist"
 
 type Pending =
   | { kind: "rollback"; version: number; target: JsonObject }
@@ -103,7 +104,7 @@ export function SectionHistory({ sectionKey }: { sectionKey: string }) {
                   <span className="font-mono text-sm w-10 shrink-0">v{h.version}</span>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm truncate">{h.note || <span className="text-muted-foreground italic">no note</span>}</p>
-                    <p className="text-[11px] text-muted-foreground" title={format(new Date(h.changed_at), "PPpp")}>
+                    <p className="text-[11px] text-muted-foreground" title={istString(h.changed_at, { dateStyle: "medium", timeStyle: "medium" }, "en-US") + " IST"}>
                       {h.changed_by ?? "unknown"} · {formatDistanceToNow(new Date(h.changed_at), { addSuffix: true })} · {h.old_value === null ? "initial value" : `${changes} field${changes === 1 ? "" : "s"} changed`}
                     </p>
                   </div>

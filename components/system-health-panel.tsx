@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { AlertTriangle, CheckCircle2, XCircle, RefreshCw, ShieldAlert } from "lucide-react"
+import { istTimeString } from "@/lib/ist"
 
 type ServiceStatus = 'healthy' | 'degraded' | 'down'
 
@@ -79,7 +80,7 @@ export function SystemHealthPanel() {
           <span className="hidden sm:inline text-xs text-muted-foreground">· Supabase infrastructure</span>
         </div>
         <span className="text-xs text-muted-foreground tabular-nums">
-          Checked {new Date(health.checkedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+          Checked {istTimeString(health.checkedAt, { hour: '2-digit', minute: '2-digit' }, 'en-US')}
         </span>
       </div>
 

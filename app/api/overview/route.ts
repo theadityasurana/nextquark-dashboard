@@ -1,6 +1,7 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from '@/lib/supabase/admin'
 import { unstable_cache } from 'next/cache'
+import { startOfTodayIst, hourInIst, weekdayInIst, istDateString, istTimeString } from "@/lib/ist"
 
 /** Pages a query past PostgREST's 1000-row cap (capped at 50k rows). */
 async function pageAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<{ data: T[] }> {
@@ -30,7 +31,8 @@ function getTimeRange(range: string): string {
 const getCachedStats = unstable_cache(
   async () => {
     const supabase = createAdminClient()
-    const today = new Date().toISOString().split('T')[0]
+    // Midnight IST, not UTC: "today" means the founder's day.
+    const today = startOfTodayIst().toISOString()
 
     const results = await Promise.all([
       supabase.from('live_application_queue').select('*', { count: 'exact', head: true }),
@@ -209,8 +211,8 @@ async function load(request: Request) {
       companyName: app.company_name || 'Unknown',
       jobTitle: app.job_title || 'Unknown Position',
       status: app.status,
-      createdAt: new Date(app.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      startedAt: app.started_at ? new Date(app.started_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-',
+      createdAt: istTimeString(app.created_at, { hour: '2-digit', minute: '2-digit', second: '2-digit' }, 'en-US'),
+      startedAt: app.started_at ? istTimeString(app.started_at, { hour: '2-digit', minute: '2-digit', second: '2-digit' }, 'en-US') : '-',
     }))
 
     // ── Applications chart ──
@@ -218,10 +220,10 @@ async function load(request: Request) {
     if (chartRange === '1h' || chartRange === '24h') {
       const hourlyMap = new Map<number, number>()
       ;(chartRaw || []).forEach(app => {
-        const hour = new Date(app.created_at).getHours()
+        const hour = hourInIst(app.created_at)
         hourlyMap.set(hour, (hourlyMap.get(hour) || 0) + 1)
       })
-      const currentHour = new Date().getHours()
+      const currentHour = hourInIst(new Date())
       const hours = chartRange === '1h' ? 6 : 10
       applicationsChart = Array.from({ length: hours }, (_, i) => {
         const hour = (currentHour - hours + 1 + i + 24) % 24
@@ -231,11 +233,11 @@ async function load(request: Request) {
     } else if (chartRange === '7d') {
       const dailyMap = new Map<string, number>()
       ;(chartRaw || []).forEach(app => {
-        const day = new Date(app.created_at).toLocaleDateString('en-US', { weekday: 'short' })
+        const day = istDateString(app.created_at, { weekday: 'short' }, 'en-US')
         dailyMap.set(day, (dailyMap.get(day) || 0) + 1)
       })
       const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-      const todayIdx = new Date().getDay()
+      const todayIdx = weekdayInIst(new Date())
       applicationsChart = Array.from({ length: 7 }, (_, i) => {
         const day = days[(todayIdx - 6 + i + 7) % 7]
         return { time: day, count: dailyMap.get(day) || 0 }
@@ -243,7 +245,7 @@ async function load(request: Request) {
     } else {
       const dailyMap = new Map<string, number>()
       ;(chartRaw || []).forEach(app => {
-        const date = new Date(app.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        const date = istDateString(app.created_at, { month: 'short', day: 'numeric' }, 'en-US')
         dailyMap.set(date, (dailyMap.get(date) || 0) + 1)
       })
       applicationsChart = Array.from(dailyMap.entries()).map(([time, count]) => ({ time, count }))
@@ -423,7 +425,7 @@ async function load(request: Request) {
       },
       logs: (logs || []).map(log => ({
         id: log.id,
-        timestamp: new Date(log.timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        timestamp: istTimeString(log.timestamp, { hour: '2-digit', minute: '2-digit', second: '2-digit' }, 'en-US'),
         level: log.level,
         agentId: log.agent_id || 'System',
         message: log.message,

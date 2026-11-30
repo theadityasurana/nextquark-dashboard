@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { PageHeader, Panel, StatCard, KpiGrid, Meter, TableHead, EmptyState, SearchField, Pagination, Segmented, Avatar } from "@/components/ui/dashboard"
 import { GroupBadge, UserAdminActions, useExperimentGroups } from "@/components/iris-user-tools"
+import { istDateString } from "@/lib/ist"
 
 interface SupabaseAuthUser {
   id: string
@@ -82,13 +83,13 @@ export function UsersScreen() {
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return "Never"
-    return new Date(dateStr).toLocaleDateString("en-US", {
+    return istDateString(dateStr, {
       year: "numeric",
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
-    })
+    }, "en-US")
   }
 
   const exportCsv = async () => {
@@ -144,7 +145,7 @@ export function UsersScreen() {
     if (h < 24) return `${h}h ago`
     const days = Math.floor(h / 24)
     if (days < 30) return `${days}d ago`
-    return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    return istDateString(d, { month: "short", day: "numeric", year: "numeric" }, "en-US")
   }
 
   return (

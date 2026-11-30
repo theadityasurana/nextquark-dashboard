@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { checkSection, deepEqual, impactSentences, setAt, type ConfigRow, type Issue, type Json, type JsonObject } from "@/lib/remote-config/core"
 import { ApiError, errorMessage, rcApi } from "./api"
 import { DiffView } from "./diff-view"
+import { istString } from "@/lib/ist"
 
 export type PendingChange =
   | { kind: "section"; value: JsonObject }
@@ -156,7 +157,7 @@ export function SaveDialog({
               <div>
                 <p className="font-medium">Someone else saved this section while you were editing.</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Now version {stage.fresh.version}, by {stage.fresh.updated_by ?? "unknown"} at {new Date(stage.fresh.updated_at).toLocaleString()}. You loaded version {base.version}.
+                  Now version {stage.fresh.version}, by {stage.fresh.updated_by ?? "unknown"} at {istString(stage.fresh.updated_at)}. You loaded version {base.version}.
                 </p>
               </div>
             </div>

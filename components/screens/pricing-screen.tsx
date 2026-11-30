@@ -1,5 +1,6 @@
 "use client"
 
+import { istDateString } from "@/lib/ist"
 import { useState } from "react"
 import useSWR from "swr"
 import { formatCost } from "@/lib/run-cost"
@@ -415,7 +416,7 @@ export function PricingScreen() {
                       <td className="hidden px-5 py-2.5 text-right md:table-cell">
                         <div className="flex items-center justify-end gap-2">
                           <span className="text-xs tabular-nums text-muted-foreground">
-                            {user.subscription_end_date ? new Date(user.subscription_end_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
+                            {user.subscription_end_date ? istDateString(user.subscription_end_date, { month: "short", day: "numeric", year: "numeric" }, "en-US") : "—"}
                           </span>
                           {expired && <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">Expired</span>}
                         </div>

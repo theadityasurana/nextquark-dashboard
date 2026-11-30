@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { countWords, MAX_WORDS } from "@/lib/outreach"
 import type { OutreachRow } from "@/lib/outreach-data"
+import { istString } from "@/lib/ist"
 
 type Filter = "todo" | "done" | "all" | "returning"
 const RANGES = [7, 14, 30, 0] as const
@@ -78,12 +79,12 @@ function OutreachCard({ row, group, onToggle, onSave, onRegenerate, onPlaybook, 
             {row.isPremium && <span className="rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2 py-0.5 text-[11px]">Premium</span>}
             <span className="text-[11px] text-muted-foreground">joined {daysAgo(row.signedUpAt)}</span>
             {row.returnedAfterDays >= 1 && (
-              <span className="rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success" title={row.lastSignInAt ? `Last sign-in ${new Date(row.lastSignInAt).toLocaleString()}` : undefined}>
+              <span className="rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success" title={row.lastSignInAt ? `Last sign-in ${istString(row.lastSignInAt)}` : undefined}>
                 Came back after {row.returnedAfterDays}d · last seen {daysAgo(row.lastSignInAt ?? row.lastActive ?? row.signedUpAt)}
               </span>
             )}
             {row.contacted && row.contactedAt && (
-              <span className="text-[11px] text-success" title={new Date(row.contactedAt).toLocaleString()}>✓ marked contacted {daysAgo(row.contactedAt)}</span>
+              <span className="text-[11px] text-success" title={istString(row.contactedAt)}>✓ marked contacted {daysAgo(row.contactedAt)}</span>
             )}
           </div>
           {(row.headline || row.roles.length > 0 || row.location || row.companies.length > 0) && (

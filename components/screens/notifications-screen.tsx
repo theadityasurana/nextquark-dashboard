@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Bell, Users, CheckCircle, Loader2, Calendar, Smartphone, ChevronDown, ChevronUp, Search, X } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/ui/dashboard"
+import { istString, istTimeString } from "@/lib/ist"
 
 const SUPABASE_URL = "https://widujxpahzlpegzjjpqp.supabase.co"
 const SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpZHVqeHBhaHpscGVnempqcHFwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MTc1MjY2MiwiZXhwIjoyMDg3MzI4NjYyfQ.6KGHcAofT7nFX03JII8yLiEagZfOXWY_0YbEepEf55M"
@@ -215,7 +216,7 @@ export function NotificationsScreen() {
   const [debugOpen, setDebugOpen] = useState(false)
 
   function log(type: "info" | "error" | "warn", msg: string) {
-    setDebugLog((prev) => [...prev, { ts: new Date().toISOString().slice(11, 23), type, msg }])
+    setDebugLog((prev) => [...prev, { ts: istTimeString(new Date(), { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 }), type, msg }])
     setDebugOpen(true)
   }
 
@@ -782,7 +783,7 @@ export function NotificationsScreen() {
                   </div>
                   <span className="text-xs text-muted-foreground">
                     {n.sent_at
-                      ? new Date(n.sent_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+                      ? istString(n.sent_at, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }, "en-US")
                       : <span className="text-amber-500">Pending</span>}
                   </span>
                   <span className="text-xs font-medium">

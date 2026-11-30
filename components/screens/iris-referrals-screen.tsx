@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Copy, ExternalLink, Megaphone, RefreshCw, Trash2 } from "lucide-react"
 import { IrisAdminGate, irisAdminFetch } from "@/components/iris-admin-gate"
+import { istString } from "@/lib/ist"
 
 type Stats = {
   buyers: number; active: number; last30: number; netCents: number; earnedCents: number; paidCents: number; dueCents: number
@@ -81,7 +82,7 @@ function Referrals() {
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <CardTitle className="text-base">Leaderboard</CardTitle>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {data?.updatedAt && <span>Dodo data as of {new Date(data.updatedAt).toLocaleString()}</span>}
+            {data?.updatedAt && <span>Dodo data as of {istString(data.updatedAt)}</span>}
             <Button size="sm" variant="outline" disabled={loading} onClick={() => void load(true)}><RefreshCw className="h-3.5 w-3.5 mr-1" />Refresh from Dodo</Button>
           </div>
         </CardHeader>

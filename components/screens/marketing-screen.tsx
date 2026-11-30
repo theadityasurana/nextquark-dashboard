@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { BangaloreQrAnalytics } from "@/components/bangalore-qr-analytics"
+import { dateInIst, hourInIst, weekdayInIst, istDateString } from "@/lib/ist"
 
 const TT_STYLE = chartTooltip
 
@@ -141,7 +142,7 @@ export function MarketingScreen() {
       count: 0,
     }))
     for (const u of filteredUsers) {
-      hours[new Date(u.created_at).getUTCHours()].count++
+      hours[hourInIst(u.created_at)].count++
     }
     return hours
   }, [filteredUsers])
@@ -150,7 +151,7 @@ export function MarketingScreen() {
   const signupsByDay = useMemo(() => {
     const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => ({ day: d, count: 0 }))
     for (const u of filteredUsers) {
-      days[new Date(u.created_at).getUTCDay()].count++
+      days[weekdayInIst(u.created_at)].count++
     }
     return days
   }, [filteredUsers])
@@ -169,7 +170,7 @@ export function MarketingScreen() {
       for (let i = numWeeks - 1; i >= 0; i--) {
         const end = new Date(now.getTime() - i * msPerWeek)
         const start = new Date(end.getTime() - msPerWeek)
-        const label = start.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        const label = istDateString(start, { month: "short", day: "numeric" }, "en-US")
         const count = users.filter(u => { const d = new Date(u.created_at); return d >= start && d <= end }).length
         weeks.push({ week: label, signups: count })
       }
@@ -177,7 +178,7 @@ export function MarketingScreen() {
       for (let i = 4; i >= 0; i--) {
         const end = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000)
         const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000)
-        const label = start.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        const label = istDateString(start, { month: "short", day: "numeric" }, "en-US")
         const count = filteredUsers.filter(u => { const d = new Date(u.created_at); return d > start && d <= end }).length
         weeks.push({ week: label, signups: count })
       }
@@ -189,26 +190,26 @@ export function MarketingScreen() {
   const dailySignups = useMemo(() => {
     const map = new Map<string, number>()
     for (const u of filteredUsers) {
-      const day = u.created_at.slice(0, 10)
+      const day = dateInIst(u.created_at)
       map.set(day, (map.get(day) || 0) + 1)
     }
     const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([raw, count]) => {
-      const d = new Date(raw)
+      const d = new Date(`${raw}T12:00:00+05:30`) // midday IST on that IST date
       return {
-        label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-        fullDate: d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
-        dow: DAYS[d.getUTCDay()],
+        label: istDateString(d, { month: "short", day: "numeric" }, "en-US"),
+        fullDate: istDateString(d, { month: "long", day: "numeric", year: "numeric" }, "en-US"),
+        dow: DAYS[weekdayInIst(d)],
         count,
         raw,
       }
     })
   }, [filteredUsers])
 
-  const todayStr = new Date().toISOString().slice(0, 10)
-  const thisMonthStr = new Date().toISOString().slice(0, 7)
-  const todaySignups = useMemo(() => filteredUsers.filter(u => u.created_at.slice(0, 10) === todayStr).length, [filteredUsers, todayStr])
-  const monthSignups = useMemo(() => filteredUsers.filter(u => u.created_at.slice(0, 7) === thisMonthStr).length, [filteredUsers, thisMonthStr])
+  const todayStr = dateInIst(new Date())
+  const thisMonthStr = todayStr.slice(0, 7)
+  const todaySignups = useMemo(() => filteredUsers.filter(u => dateInIst(u.created_at) === todayStr).length, [filteredUsers, todayStr])
+  const monthSignups = useMemo(() => filteredUsers.filter(u => dateInIst(u.created_at).slice(0, 7) === thisMonthStr).length, [filteredUsers, thisMonthStr])
 
   // ── Auth provider breakdown ────────────────────────────────────────────────
   const providerData = useMemo(() => {
@@ -372,7 +373,7 @@ export function MarketingScreen() {
           <div className="-mx-1 h-10"><Sparkline id="signups" data={dailySignups} /></div>
         </StatCard>
         <StatCard label="Today" value={dash(todaySignups)} icon={CalendarDays}
-          footnote={`${monthSignups.toLocaleString()} so far in ${new Date().toLocaleDateString("en-US", { month: "long" })}`} />
+          footnote={`${monthSignups.toLocaleString()} so far in ${istDateString(new Date(), { month: "long" }, "en-US")}`} />
         <StatCard label="Email confirmed" value={dash(`${confirmedPct}%`)} icon={MailCheck} footnote={`${funnelData[1].value.toLocaleString()} of ${total.toLocaleString()} signups`}>
           <Meter value={Number(confirmedPct) || 0} tone="success" />
         </StatCard>

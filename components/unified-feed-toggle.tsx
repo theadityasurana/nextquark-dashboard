@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/components/ui/use-toast"
+import { istString } from "@/lib/ist"
 
 interface Props {
   configKey: string
@@ -57,7 +58,7 @@ export function AppConfigToggle({ configKey, title, descOn, descOff, initialValu
         <p className="text-xs text-muted-foreground">{enabled ? descOn : descOff}</p>
         {updatedAt && (
           <p className="text-xs text-muted-foreground">
-            Last updated: {new Date(updatedAt).toLocaleString()}
+            Last updated: {istString(updatedAt)}
           </p>
         )}
       </CardContent>

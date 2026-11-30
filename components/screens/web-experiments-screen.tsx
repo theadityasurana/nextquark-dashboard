@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { FlaskConical, RefreshCw } from "lucide-react"
 import { IrisAdminGate, irisAdminFetch } from "@/components/iris-admin-gate"
+import { istString } from "@/lib/ist"
 
 type Settings = { enabled: boolean; paywall_percent: number; run: string; started_at: string; updated_at: string; force_all?: boolean }
 type Row = {
@@ -85,7 +86,7 @@ function Experiments() {
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             <span>Current run: <b className="text-foreground">{current ?? "–"}</b></span>
-            {settings?.started_at && <span>· counting sign-ups since {new Date(settings.started_at).toLocaleString()}</span>}
+            {settings?.started_at && <span>· counting sign-ups since {istString(settings.started_at)}</span>}
             <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (confirm("Start a new run? Only people who sign up from now on will be in it; earlier results stay listed.")) void save({ newRun: true }, "New run started") }}>Start a new run</Button>
             <Button size="sm" variant="ghost" onClick={() => void load()}><RefreshCw className="h-3.5 w-3.5 mr-1" />Refresh</Button>
           </div>

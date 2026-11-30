@@ -28,6 +28,7 @@ function InfoTip({ text }: { text: string }) {
   )
 }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { istString } from "@/lib/ist"
 
 interface BroadcastPreset {
   id: string
@@ -462,7 +463,7 @@ export function EmailsScreen() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {new Date(log.sent_at).toLocaleString()}
+                        {istString(log.sent_at)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -507,7 +508,7 @@ export function EmailsScreen() {
                       <TableCell className="font-mono text-xs">{log.proxy_address}</TableCell>
                       <TableCell className="text-xs text-muted-foreground max-w-[240px] truncate">{log.subject || '—'}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {new Date(log.created_at).toLocaleString()}
+                        {istString(log.created_at)}
                       </TableCell>
                     </TableRow>
                   ))}

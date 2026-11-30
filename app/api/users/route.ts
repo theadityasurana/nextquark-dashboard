@@ -1,6 +1,7 @@
 import { cachedRoute, cachedValue, invalidateCached } from "@/lib/server-cache"
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { startOfTodayIst } from "@/lib/ist"
 
 // PostgREST caps responses at 1000 rows, so these page through.
 async function collectIds(supabase: ReturnType<typeof createAdminClient>, table: string, column: string): Promise<Set<string>> {
@@ -99,7 +100,7 @@ export async function GET(request: Request) {
 
     const now = Date.now()
     const DAY = 86_400_000
-    const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0)
+    const startOfToday = startOfTodayIst()
     const age = (d?: string | null) => (d ? now - new Date(d).getTime() : Infinity)
     const providers: Record<string, number> = {}
     for (const u of users) {

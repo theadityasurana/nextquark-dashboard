@@ -1,5 +1,6 @@
 "use client"
 
+import { istString, istTimeString } from "@/lib/ist"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { GroupBadge, useExperimentGroups } from "@/components/iris-user-tools"
 import { Card, CardContent } from "@/components/ui/card"
@@ -121,10 +122,10 @@ export function QueueScreen() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: appId, verification_otp: otp }),
       })
-      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: "info", agentId: appId, message: `OTP saved. Backend will pick it up and resume automation automatically.`, applicationId: appId })
+      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: "info", agentId: appId, message: `OTP saved. Backend will pick it up and resume automation automatically.`, applicationId: appId })
       setOtpInputs(prev => { const n = { ...prev }; delete n[appId]; return n })
     } catch (error) {
-      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: "error", agentId: appId, message: `Failed to save OTP: ${error instanceof Error ? error.message : 'Unknown error'}`, applicationId: appId })
+      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: "error", agentId: appId, message: `Failed to save OTP: ${error instanceof Error ? error.message : 'Unknown error'}`, applicationId: appId })
     } finally {
       setSavingOtp(prev => ({ ...prev, [appId]: false }))
     }
@@ -139,9 +140,9 @@ export function QueueScreen() {
         body: JSON.stringify({ id: appId, status: 'processing' }),
       })
       setApplications(prev => prev.map(a => a.id === appId ? { ...a, status: 'processing' as const } : a))
-      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: "info", agentId: appId, message: `CAPTCHA marked as solved. A live run resumes; a finished one goes back to the queue.`, applicationId: appId })
+      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: "info", agentId: appId, message: `CAPTCHA marked as solved. A live run resumes; a finished one goes back to the queue.`, applicationId: appId })
     } catch (error) {
-      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: "error", agentId: appId, message: `Failed to mark CAPTCHA as solved: ${error instanceof Error ? error.message : 'Unknown error'}`, applicationId: appId })
+      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: "error", agentId: appId, message: `Failed to mark CAPTCHA as solved: ${error instanceof Error ? error.message : 'Unknown error'}`, applicationId: appId })
     } finally {
       setResolvingCaptcha(prev => ({ ...prev, [appId]: false }))
     }
@@ -154,7 +155,7 @@ export function QueueScreen() {
   const startApplication = useCallback(async (app: LiveApplicationQueue) => {
     setActiveTray(prev => prev.some(t => t.app.id === app.id) ? prev : [...prev, { app, minimized: false }])
     setStreamingApps(prev => { const n = new Set(prev); n.add(app.id); return n })
-    addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: "info", agentId: app.id, message: `Starting task for ${app.first_name} ${app.last_name} - ${app.job_title} at ${app.company_name}`, applicationId: app.id })
+    addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: "info", agentId: app.id, message: `Starting task for ${app.first_name} ${app.last_name} - ${app.job_title} at ${app.company_name}`, applicationId: app.id })
 
     const abortController = new AbortController()
     abortControllersRef.current[app.id] = abortController
@@ -183,16 +184,16 @@ export function QueueScreen() {
           if (!line.startsWith("data: ")) continue
           try {
             const data = JSON.parse(line.slice(6))
-            if (data.log) addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: data.status === "error" ? "error" : "info", agentId: app.id, message: data.log, applicationId: app.id })
+            if (data.log) addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: data.status === "error" ? "error" : "info", agentId: app.id, message: data.log, applicationId: app.id })
             if (data.outcome) {
-              addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: data.outcome === "completed" ? "info" : "warn", agentId: app.id, message: `Finished: ${data.outcome}${data.error ? ` (${data.error})` : ""}`, applicationId: app.id })
+              addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: data.outcome === "completed" ? "info" : "warn", agentId: app.id, message: `Finished: ${data.outcome}${data.error ? ` (${data.error})` : ""}`, applicationId: app.id })
               setActiveTray(prev => prev.map(t => t.app.id === app.id ? { ...t, app: { ...t.app, status: data.outcome === "completed" ? 'completed' as const : 'failed' as const } } : t))
             }
           } catch { /* partial chunk */ }
         }
       }
     } catch (error) {
-      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: new Date().toLocaleTimeString(), level: "error", agentId: app.id, message: `Task error: ${error instanceof Error ? error.message : 'Unknown error'}`, applicationId: app.id })
+      addLog({ id: `log-${Date.now()}-${Math.random()}`, timestamp: istTimeString(new Date()), level: "error", agentId: app.id, message: `Task error: ${error instanceof Error ? error.message : 'Unknown error'}`, applicationId: app.id })
     } finally {
       delete abortControllersRef.current[app.id]
       setStreamingApps(prev => { const n = new Set(prev); n.delete(app.id); return n })
@@ -486,7 +487,7 @@ export function QueueScreen() {
         <div className={`divide-y divide-border transition-opacity ${queueValidating && queueResp ? "opacity-60" : ""}`}>
         {paginatedApps.map((app) => {
           const fullName = `${app.first_name} ${app.last_name}`
-          const createdDate = new Date(app.created_at).toISOString().slice(0, 16).replace('T', ' ')
+          const createdDate = istString(app.created_at, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }, 'en-CA').replace(',', '')
           const atsName = app.portal_name ?? detectAts(app.job_url)
           const chip = "inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium"
           const signals: React.ReactNode[] = []

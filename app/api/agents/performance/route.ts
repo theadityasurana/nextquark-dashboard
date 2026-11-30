@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { dateInIst, hourInIst } from "@/lib/ist"
 
 export async function GET(request: NextRequest) {
   try {
@@ -75,7 +76,7 @@ function calculateSuccessRateTrends(applications: any[]) {
   const dailyStats: Record<string, { total: number; successful: number }> = {}
   
   applications.forEach(app => {
-    const date = new Date(app.created_at).toISOString().split('T')[0]
+    const date = dateInIst(app.created_at)
     if (!dailyStats[date]) {
       dailyStats[date] = { total: 0, successful: 0 }
     }
@@ -144,7 +145,7 @@ function calculateThroughput(applications: any[]) {
   const hourlyStats: Record<number, number> = {}
   
   applications.forEach(app => {
-    const hour = new Date(app.created_at).getHours()
+    const hour = hourInIst(app.created_at)
     hourlyStats[hour] = (hourlyStats[hour] || 0) + 1
   })
   
@@ -203,7 +204,7 @@ function calculateTimeOfDayAnalysis(applications: any[]) {
   const hourlyStats: Record<number, { total: number; successful: number }> = {}
   
   applications.forEach(app => {
-    const hour = new Date(app.created_at).getHours()
+    const hour = hourInIst(app.created_at)
     if (!hourlyStats[hour]) {
       hourlyStats[hour] = { total: 0, successful: 0 }
     }

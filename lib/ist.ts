@@ -33,3 +33,29 @@ export function formatIst(iso: string): string {
     hour12: true,
   })
 }
+
+type DateLike = string | number | Date
+const toDate = (d: DateLike) => (d instanceof Date ? d : new Date(d))
+
+/**
+ * Every time the dashboard shows is in IST, whatever machine renders it.
+ * API routes run in UTC on Vercel and browsers use their own zone, so never
+ * call toLocale*String / getHours / getDay without going through these.
+ */
+export function istString(d: DateLike, opts: Intl.DateTimeFormatOptions = {}, locale = "en-IN"): string {
+  return toDate(d).toLocaleString(locale, { timeZone: IST, ...opts })
+}
+
+export function istDateString(d: DateLike, opts: Intl.DateTimeFormatOptions = {}, locale = "en-IN"): string {
+  return toDate(d).toLocaleDateString(locale, { timeZone: IST, ...opts })
+}
+
+export function istTimeString(d: DateLike, opts: Intl.DateTimeFormatOptions = {}, locale = "en-IN"): string {
+  return toDate(d).toLocaleTimeString(locale, { timeZone: IST, ...opts })
+}
+
+/** 0 = Sunday … 6 = Saturday, in IST. */
+export function weekdayInIst(d: DateLike): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: IST, weekday: "short" }).format(toDate(d))
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name)
+}

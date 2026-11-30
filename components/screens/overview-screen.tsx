@@ -1,5 +1,6 @@
 "use client"
 
+import { hourInIst, istDateString } from "@/lib/ist"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { StatusBadge } from "@/components/status-badge"
@@ -33,7 +34,7 @@ const TT = {
 const RANGE_LABEL: Record<string, string> = { "1h": "last hour", "24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days" }
 
 function greeting() {
-  const h = new Date().getHours()
+  const h = hourInIst(new Date())
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
 }
 
@@ -77,7 +78,7 @@ export function OverviewScreen() {
     { name: "Other", value: Math.max(0, stats.totalAll - resolved), color: "var(--chart-1)" },
   ].filter((o) => o.value > 0)
   const maxCompanyApps = Math.max(1, ...topCompanies.map((c: any) => c.appsToday || 0))
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
+  const today = istDateString(new Date(), { weekday: "long", month: "long", day: "numeric" }, "en-US")
 
   return (
     <div className="flex flex-col gap-8">
