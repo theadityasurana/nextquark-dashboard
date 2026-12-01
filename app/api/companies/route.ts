@@ -17,7 +17,8 @@ function jobCountMap(supabase: ReturnType<typeof getAdminClient>) {
       if (!data || data.length < PAGE) break
     }
     return new Map(rows.map((r) => [r.company_id, Number(r.job_count)]))
-  }).catch((err) => {
+    // Counting 270k+ jobs takes seconds: serve the last counts and refresh behind them.
+  }, { staleWhileRevalidate: true }).catch((err) => {
     console.error("[companies] job counts failed:", err.message)
     return new Map<string, number>()
   })
@@ -69,7 +70,7 @@ export async function GET(request: NextRequest) {
           if (!data || data.length < PAGE) break
         }
         return out
-      })
+      }, { staleWhileRevalidate: true })
       return NextResponse.json({ data: rows, total: rows.length })
     } catch (e) {
       return NextResponse.json({ data: [], total: 0, error: (e as Error).message }, { status: 500 })
