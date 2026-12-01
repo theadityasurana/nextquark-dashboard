@@ -16,6 +16,10 @@ export interface UIPreferences {
   premiumOnly: boolean
   autoCompleteFree: boolean
   maxConcurrent: number
+  /** Retry failed applications (read by the runner, lib/retry-policy.ts). */
+  retriesEnabled: boolean
+  /** Attempts per application, first try included (1–6). */
+  maxAttempts: number
   // Overview page
   chartRange: string
   companyRange: string
@@ -28,6 +32,8 @@ const DEFAULTS: UIPreferences = {
   premiumOnly: false,
   autoCompleteFree: false,
   maxConcurrent: 3,
+  retriesEnabled: true,
+  maxAttempts: 3,
   chartRange: '24h',
   companyRange: '24h',
   agentRange: '24h',

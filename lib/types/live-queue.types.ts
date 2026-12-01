@@ -88,6 +88,9 @@ export interface LiveApplicationQueue {
   // Retry
   attempt_count: number
   max_attempts: number
+  /** Parked: the person sees Completed, it never runs (see on-hold migration). */
+  on_hold?: boolean
+  on_hold_at?: string | null
   last_error?: string | null
   
   // Rejection

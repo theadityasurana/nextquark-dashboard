@@ -9,7 +9,7 @@ const QUEUE_COLUMNS = [
   'completed_at', 'attempt_count', 'max_attempts', 'last_error', 'error_message',
   'recording_url', 'live_url', 'verification_otp', 'rejected_at',
   'is_premium', 'confirmation_id', 'failed_step', 'knockout_blocked',
-  'knockout_reason', 'coverage_percent', 'coverage_blocking_missing',
+  'knockout_reason', 'coverage_percent', 'coverage_blocking_missing', 'on_hold', 'on_hold_at',
 ].join(', ')
 
 const STATUSES = ['pending', 'processing', 'completed', 'failed', 'awaiting_otp', 'awaiting_captcha', 'blocked'] as const
@@ -23,16 +23,18 @@ const LIVE = ['processing', 'awaiting_otp', 'awaiting_captcha']
 function queueCounts(supabase: ReturnType<typeof createAdminClient>, premiumOnly: boolean) {
   return cachedValue(`queue-counts:${premiumOnly}`, 3_000, async () => {
     const head = () => supabase.from('live_application_queue').select('id', { count: 'exact', head: true })
-    const [all, premium, freePending, eligible, ...byStatus] = await Promise.all([
+    const [all, premium, freePending, eligible, onHold, ...byStatus] = await Promise.all([
       head(),
       head().eq('is_premium', true),
       head().eq('status', 'pending').or('is_premium.is.null,is_premium.eq.false'),
       premiumOnly ? head().eq('status', 'pending').eq('is_premium', true) : head().eq('status', 'pending'),
-      ...STATUSES.map((st) => head().eq('status', st)),
+      head().eq('on_hold', true),
+      // On-hold rows carry status 'completed' (so people see Completed) but are not real completions.
+      ...STATUSES.map((st) => (st === 'completed' ? head().eq('status', st).eq('on_hold', false) : head().eq('status', st))),
     ])
-    const failed = [all, premium, freePending, eligible, ...byStatus].find((r) => r.error)
+    const failed = [all, premium, freePending, eligible, onHold, ...byStatus].find((r) => r.error)
     if (failed?.error) throw new Error(failed.error.message)
-    const counts: Record<string, number> = { all: all.count ?? 0, premium: premium.count ?? 0 }
+    const counts: Record<string, number> = { all: all.count ?? 0, premium: premium.count ?? 0, on_hold: onHold.count ?? 0 }
     STATUSES.forEach((st, i) => { counts[st] = byStatus[i].count ?? 0 })
     counts.live = LIVE.reduce((n, st) => n + (counts[st] ?? 0), 0)
     return { counts, freePending: freePending.count ?? 0, eligiblePending: eligible.count ?? 0 }
@@ -91,6 +93,8 @@ export async function GET(request: Request) {
       .range(from, from + limit - 1)
     if (tab === 'live') query = query.in('status', LIVE)
     else if (tab === 'premium') query = query.eq('is_premium', true)
+    else if (tab === 'on_hold') query = query.eq('on_hold', true)
+    else if (tab === 'completed') query = query.eq('status', 'completed').eq('on_hold', false)
     else if ((STATUSES as readonly string[]).includes(tab)) query = query.eq('status', tab)
     if (user) query = query.eq('user_id', user)
     if (q) {
@@ -157,11 +161,15 @@ export async function PATCH(request: Request) {
   invalidateCached('queue-')
   try {
     const body = await request.json()
-    const { id, recording_url, status, verification_otp, last_error, attempt_count, rejected_at } = body
+    const { id, recording_url, status, verification_otp, last_error, attempt_count, rejected_at, hold } = body
 
     if (!id) return Response.json({ error: 'Missing id' }, { status: 400 })
 
     const updateData: Record<string, unknown> = {}
+    // Hold: the person sees Completed, it never runs (DB trigger sets status).
+    // Release: back to the queue to run.
+    if (hold === true) updateData.on_hold = true
+    if (hold === false) Object.assign(updateData, { on_hold: false, status: 'pending', completed_at: null, attempt_count: 0, last_error: null })
     if (recording_url    !== undefined) updateData.recording_url    = recording_url
     if (status           !== undefined) updateData.status           = status
     if (verification_otp !== undefined) updateData.verification_otp = verification_otp

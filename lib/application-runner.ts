@@ -12,6 +12,7 @@ import { finishTiming } from "@/lib/run-timing"
 import { checkJobLiveness, checkResume, decideRunAction, resolveDirectApplyUrl } from "@/lib/run-outcome"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { DRY_RUN, usesPositiveAnswers } from "@/lib/test-candidates"
+import { attemptsAllowed, loadRetryPolicy } from "@/lib/retry-policy"
 
 export const LEASE_SECONDS = 300
 const LEASE_RENEW_MS = 60_000
@@ -183,7 +184,7 @@ export async function runClaimedApplication(
     if (app.phone !== profilePhone) await writeLog("warn", `[Gate] phone "${profilePhone ?? ""}" is unusable, using made-up number ${app.phone}`)
 
     const attempt = app.attempt_count || 1
-    const maxAttempts = app.max_attempts || 3
+    const maxAttempts = attemptsAllowed(await loadRetryPolicy(supabase))
 
     // The column can be empty while the file sits in the candidate's storage folder.
     if (!app.resume_url) {
@@ -286,7 +287,7 @@ export async function runClaimedApplication(
       .eq("id", applicationId)
       .maybeSingle()
     const attempt = data?.attempt_count || 1
-    const maxAttempts = data?.max_attempts || 3
+    const maxAttempts = attemptsAllowed(await loadRetryPolicy(supabase))
     const action = decideRunAction({ error: message }, attempt, maxAttempts)
     await update({
       status: action.kind === "retry" ? "pending" : action.kind === "awaiting_captcha" ? "awaiting_captcha" : "failed",

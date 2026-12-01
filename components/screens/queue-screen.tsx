@@ -42,7 +42,7 @@ const queueFetcher = async (url: string) => {
 import {
   Search, Eye, Trash2, Loader, KeyRound, ShieldAlert, ExternalLink,
   Receipt, XCircle, CircleSlash, TriangleAlert, Info, Crown, Play,
-  BarChart3, Timer,
+  BarChart3, Timer, RotateCcw, PauseCircle, PlayCircle,
 } from "lucide-react"
 
 const ATS_PATTERNS: { name: string; pattern: RegExp }[] = [
@@ -97,6 +97,8 @@ export function QueueScreen() {
   const setPremiumOnly = (val: boolean) => setPrefs({ premiumOnly: val })
   const autoCompleteFree = prefs.autoCompleteFree
   const setAutoCompleteFree = (val: boolean) => setPrefs({ autoCompleteFree: val })
+  const retriesEnabled = prefs.retriesEnabled ?? true
+  const maxAttempts = prefs.maxAttempts ?? 3
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({})
   const [savingOtp, setSavingOtp] = useState<Record<string, boolean>>({})
   const [resolvingCaptcha, setResolvingCaptcha] = useState<Record<string, boolean>>({})
@@ -324,6 +326,7 @@ export function QueueScreen() {
     { value: 'awaiting_otp', label: 'OTP', count: n('awaiting_otp') },
     { value: 'awaiting_captcha', label: 'CAPTCHA', count: n('awaiting_captcha') },
     { value: 'blocked', label: 'Blocked', count: n('blocked') },
+    { value: 'on_hold', label: 'On hold', count: n('on_hold') },
   ]
   const selectTab = (v: string) => { setActiveTab(v); setQueuePage(1); setSelectedCandidateFilter("") }
 
@@ -423,6 +426,32 @@ export function QueueScreen() {
               className="w-full cursor-pointer accent-primary"
             />
             <p className="text-xs text-muted-foreground">{n('processing')} of {maxConcurrent} slots in use</p>
+          </div>
+          <div className="flex flex-col gap-3 px-5 py-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-[13px] font-medium"><RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />Retries <InfoTip text="When ON, an application that fails for a retryable reason (timeouts, a portal hiccup) goes back to Pending and runs again, up to the number of attempts below. OFF: one attempt, then Failed. Applies to runs from now on." /></p>
+                <p className="mt-1 text-xs text-muted-foreground">{retriesEnabled ? `Up to ${maxAttempts} attempts (1 try + ${maxAttempts - 1} ${maxAttempts - 1 === 1 ? "retry" : "retries"})` : "One attempt, no retries"}</p>
+              </div>
+              <Switch checked={retriesEnabled} onCheckedChange={(v) => setPrefs({ retriesEnabled: v })} />
+            </div>
+            {retriesEnabled && (
+              <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Attempts per application">
+                {[2, 3, 4, 5, 6].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={maxAttempts === k}
+                    onClick={() => setPrefs({ maxAttempts: k })}
+                    className={`num h-8 min-w-9 rounded-md border px-2.5 text-xs font-semibold transition-colors ${maxAttempts === k ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}
+                  >
+                    {k}
+                  </button>
+                ))}
+                <span className="ml-1 text-xs text-muted-foreground">attempts</span>
+              </div>
+            )}
           </div>
         </div>
       </Panel>
@@ -534,6 +563,18 @@ export function QueueScreen() {
                 <div className="flex shrink-0 items-center justify-end gap-0.5 lg:w-14 lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100">
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); setSelectedApp(app) }} aria-label="View">
                     <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                  {/* Hold: the person sees Completed and it never runs. Release: back to Pending. */}
+                  <Button
+                    variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]"
+                    title={app.on_hold ? "Release: back to Pending so it runs" : "Hold: the person sees Completed; it never runs"}
+                    onClick={async (e) => {
+                      e.stopPropagation()
+                      await fetch('/api/live-queue', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: app.id, hold: !app.on_hold }) })
+                      refreshQueue()
+                    }}
+                  >
+                    {app.on_hold ? <><PlayCircle className="h-3.5 w-3.5" />Release</> : <><PauseCircle className="h-3.5 w-3.5" />Hold</>}
                   </Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={(e) => { e.stopPropagation(); setDeleteId(app.id) }} aria-label="Delete">
                     <Trash2 className="h-3.5 w-3.5" />
