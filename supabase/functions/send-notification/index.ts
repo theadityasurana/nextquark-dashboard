@@ -73,7 +73,13 @@ serve(async (req) => {
       chunks.push(messages.slice(i, i + 100))
     }
 
+    // Expo answers with one ticket per message: { status: 'ok' } or
+    // { status: 'error', details: { error: 'DeviceNotRegistered' | 'InvalidCredentials' | ... } }.
+    // Tally them so the dashboard shows whether pushes actually go out.
     const results = []
+    let ok = 0
+    const errors: Record<string, number> = {}
+    const deadTokens: string[] = []
     for (const chunk of chunks) {
       const response = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
@@ -83,19 +89,39 @@ serve(async (req) => {
         },
         body: JSON.stringify(chunk),
       })
-      results.push(await response.json())
+      const json = await response.json().catch(() => ({}))
+      results.push(json)
+      const tickets: any[] = Array.isArray(json?.data) ? json.data : []
+      if (!tickets.length) {
+        const kind = json?.errors?.[0]?.code || `HTTP ${response.status}`
+        errors[kind] = (errors[kind] ?? 0) + chunk.length
+      }
+      tickets.forEach((t, i) => {
+        if (t?.status === 'ok') { ok++; return }
+        const kind = t?.details?.error || t?.message || 'Unknown'
+        errors[kind] = (errors[kind] ?? 0) + 1
+        if (kind === 'DeviceNotRegistered' && chunk[i]?.to) deadTokens.push(chunk[i].to)
+      })
     }
 
-    // Mark as sent
+    // Phones that uninstalled the app: stop sending to them.
+    for (let i = 0; i < deadTokens.length; i += 100) {
+      await supabase.from('user_push_tokens').delete().in('push_token', deadTokens.slice(i, i + 100))
+    }
+
+    const failed = Object.values(errors).reduce((n, v) => n + v, 0)
+    const delivery = { tokens: tokens.length, ok, failed, errors, removedTokens: deadTokens.length, at: new Date().toISOString() }
+
+    // Mark as sent, with what Expo said.
     if (notif?.id) {
       await supabase
         .from('notifications')
-        .update({ sent_at: new Date().toISOString() })
+        .update({ sent_at: new Date().toISOString(), data: { ...(notif.data ?? data ?? {}), delivery } })
         .eq('id', notif.id)
     }
 
     return new Response(
-      JSON.stringify({ success: true, tokenCount: tokens.length, results }),
+      JSON.stringify({ success: true, tokenCount: tokens.length, delivery, results }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   } catch (error) {

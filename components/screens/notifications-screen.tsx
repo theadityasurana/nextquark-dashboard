@@ -125,7 +125,7 @@ interface RecentNotification {
   target_user_id: string | null
   sent_at: string | null
   created_at: string
-  data: { tokenCount?: number } | null
+  data: { tokenCount?: number; delivery?: { tokens: number; ok: number; failed: number; errors: Record<string, number>; removedTokens: number } } | null
 }
 
 function CharCount({ value, max }: { value: string; max: number }) {
@@ -787,7 +787,13 @@ export function NotificationsScreen() {
                       : <span className="text-amber-500">Pending</span>}
                   </span>
                   <span className="text-xs font-medium">
-                    {n.data?.tokenCount != null ? `${n.data.tokenCount} devices` : "—"}
+                    {n.data?.delivery ? (
+                      <span title={Object.entries(n.data.delivery.errors).map(([k, v]) => `${k}: ${v}`).join("\n") || "No errors"}>
+                        <span className="text-success">{n.data.delivery.ok} delivered</span>
+                        {n.data.delivery.failed > 0 && <span className="text-destructive"> · {n.data.delivery.failed} failed ({Object.entries(n.data.delivery.errors).sort((a, b) => b[1] - a[1])[0]?.[0]})</span>}
+                        <span className="text-muted-foreground"> of {n.data.delivery.tokens}</span>
+                      </span>
+                    ) : n.data?.tokenCount != null ? `${n.data.tokenCount} devices` : <span className="text-muted-foreground" title="Sent before delivery tracking (1 Dec 2026)">not tracked</span>}
                   </span>
                 </div>
               ))
