@@ -179,7 +179,7 @@ export function logsConfigured(): boolean {
   return !!process.env.SUPABASE_ACCESS_TOKEN
 }
 
-async function runLogQuery(sql: string, start: Date, end: Date): Promise<LogResult<Row>> {
+export async function runLogQuery(sql: string, start: Date, end: Date): Promise<LogResult<Row>> {
   const token = process.env.SUPABASE_ACCESS_TOKEN
   if (!token) return { ok: false, error: "SUPABASE_ACCESS_TOKEN is not set" }
   const url = new URL(`https://api.supabase.com/v1/projects/${PROJECT_REF}/analytics/endpoints/logs`)

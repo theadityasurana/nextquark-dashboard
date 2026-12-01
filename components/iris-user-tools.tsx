@@ -38,6 +38,31 @@ export function GroupBadge({ group, className = "" }: { group?: Group; className
   )
 }
 
+type PlatformInfo = { platform: "web" | "app" | "both"; os: string | null }
+
+/** Where each person uses Iris (website / app), from user_platforms. */
+export function usePlatforms(userIds: (string | null | undefined)[]) {
+  const ids = [...new Set(userIds.filter((x): x is string => !!x))].sort()
+  const { data } = useSWR<Record<string, PlatformInfo>>(
+    ids.length ? `/api/user-platforms?ids=${ids.join(",")}` : null,
+    (u: string) => fetch(u).then(r => (r.ok ? r.json() : {})),
+    { revalidateOnFocus: false, dedupingInterval: 60_000 },
+  )
+  return data ?? {}
+}
+
+/** Web / App / Web + App pill. Nothing until the person has been seen (refreshed every 30 min). */
+export function PlatformBadge({ info, className = "" }: { info?: PlatformInfo; className?: string }) {
+  if (!info) return null
+  const os = info.os === "android" ? "Android" : info.os === "ios" ? "iOS" : "App"
+  const label = info.platform === "both" ? `Web + ${os}` : info.platform === "web" ? "Web" : os
+  const title = info.platform === "both" ? "Uses the website and the mobile app" : info.platform === "web" ? "Uses the website" : "Uses the mobile app"
+  const tone = info.platform === "web"
+    ? "bg-sky-500/12 text-sky-700 dark:text-sky-300"
+    : info.platform === "app" ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300" : "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300"
+  return <span title={title} className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${tone} ${className}`}>{label}</span>
+}
+
 /** Reset swipes + Delete account. */
 export function UserAdminActions({ userId, email, onDeleted, size = "sm" }: {
   userId: string; email?: string; onDeleted?: () => void; size?: "sm" | "md"

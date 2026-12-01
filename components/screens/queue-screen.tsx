@@ -2,7 +2,7 @@
 
 import { istString, istTimeString } from "@/lib/ist"
 import { useState, useEffect, useRef, useCallback } from "react"
-import { GroupBadge, useExperimentGroups } from "@/components/iris-user-tools"
+import { GroupBadge, PlatformBadge, useExperimentGroups, usePlatforms } from "@/components/iris-user-tools"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -302,6 +302,7 @@ export function QueueScreen() {
   const safePage = Math.min(queuePage, totalQueuePages)
   const paginatedApps = applications
   const groups = useExperimentGroups(paginatedApps.map((a) => a.user_id))
+  const platforms = usePlatforms(paginatedApps.map((a) => a.user_id))
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -535,6 +536,7 @@ export function QueueScreen() {
                     <p className="flex items-center gap-1 truncate text-[13px] font-medium">
                       <span className="truncate">{fullName}</span>
                       <GroupBadge group={groups[app.user_id]} className="ml-1" />
+                      <PlatformBadge info={platforms[app.user_id]} className="ml-1" />
                       {app.is_premium && (
                         <Tooltip>
                           <TooltipTrigger asChild><Crown className="h-3 w-3 shrink-0 text-warning" /></TooltipTrigger>
