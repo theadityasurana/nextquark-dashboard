@@ -1,7 +1,7 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
-import { planOf, periodOf, regionOf, subscriptionState, monthlyRevenue } from "@/lib/plans"
+import { planOf, periodOf, regionOf, subscriptionState, monthlyRevenue, webTrialUserIds } from "@/lib/plans"
 
 // Paid and lapsed subscribers, with the app's rules applied (lib/plans.ts).
 // profiles has no `region` / `platform` columns: the old select always failed
@@ -27,6 +27,13 @@ async function load(): Promise<Response> {
     if (data.length < PAGE) break
   }
 
+  // Website Trial subscribers are mirrored as starter in profiles: show them as Trial, billed via Dodo.
+  const [trialIds, webSubs] = await Promise.all([
+    webTrialUserIds(supabase),
+    supabase.from("web_subscriptions").select("user_id").then(({ data }) => new Set(((data ?? []) as { user_id: string }[]).map((w) => w.user_id))),
+  ])
+  for (const r of rows) if (trialIds.has(r.id)) { r.subscription_plan = "trial"; r.billing_period = "monthly" }
+
   return NextResponse.json(rows.map(r => ({
     id: r.id,
     email: r.email,
@@ -39,7 +46,7 @@ async function load(): Promise<Response> {
     subscription_end_date: r.subscription_end_date,
     billing_period: periodOf(r),
     region: regionOf(r),
-    platform: r.google_play_purchase_token ? "android" : r.razorpay_subscription_id ? "razorpay" : null,
+    platform: webSubs.has(r.id) ? "web" : r.google_play_purchase_token ? "android" : r.razorpay_subscription_id ? "razorpay" : null,
     monthly_revenue: monthlyRevenue(r),
   })))
 }

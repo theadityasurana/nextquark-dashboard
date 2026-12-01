@@ -1,7 +1,7 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
-import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, type SubscriptionRow } from "@/lib/plans"
+import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, webTrialUserIds, type SubscriptionRow } from "@/lib/plans"
 import { listAllAuthUsers } from "@/lib/auth-users"
 
 // Plan counts and MRR, computed with the app's own rules (lib/plans.ts):
@@ -13,12 +13,12 @@ async function getAllAuthUsers(supabase: ReturnType<typeof createAdminClient>): 
 }
 
 async function getAllProfiles(supabase: ReturnType<typeof createAdminClient>) {
-  const rows: SubscriptionRow[] = []
+  const rows: (SubscriptionRow & { id: string })[] = []
   const PAGE = 1000
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("profiles")
-      .select("subscription_type, subscription_plan, subscription_status, subscription_end_date, billing_period, pricing_region")
+      .select("id, subscription_type, subscription_plan, subscription_status, subscription_end_date, billing_period, pricing_region")
       .range(from, from + PAGE - 1)
     if (error || !data?.length) break
     rows.push(...data)
@@ -29,7 +29,9 @@ async function getAllProfiles(supabase: ReturnType<typeof createAdminClient>) {
 
 async function load(): Promise<Response> {
   const supabase = createAdminClient()
-  const [totalUsers, profileRows] = await Promise.all([getAllAuthUsers(supabase), getAllProfiles(supabase)])
+  const [totalUsers, rawRows, trialIds] = await Promise.all([getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase)])
+  // Website Trial subscribers are mirrored into profiles as starter; count them as Trial.
+  const profileRows = rawRows.map((r) => (trialIds.has(r.id) ? { ...r, subscription_plan: "trial", billing_period: "monthly" } : r))
 
   const zero = () => Object.fromEntries(PLAN_IDS.map(p => [p, 0])) as Record<string, number>
   const planCounts: Record<string, number> = { free: 0, ...zero() }

@@ -7,7 +7,7 @@
 // subscription_type is only 'premium' / 'free'. Billing is monthly or
 // quarterly; region is profiles.pricing_region (IN = ₹, INTL = $).
 
-export type PlanId = "starter" | "pro" | "ultra"
+export type PlanId = "starter" | "pro" | "ultra" | "trial"
 export type Period = "monthly" | "quarterly"
 export type Region = "IN" | "INTL"
 
@@ -29,7 +29,22 @@ export const PLANS: PlanPrice[] = [
     IN: { monthly: 999, quarterly: 2399 }, INTL: { monthly: 39.99, quarterly: 95.99 } },
   { id: "ultra", label: "Ultra", credits: 500, iris: true, interviewsPerMonth: 10, resumes: 5,
     IN: { monthly: 2199, quarterly: 5999 }, INTL: { monthly: 59.99, quarterly: 143.99 } },
+  // Website-only (Dodo), billed every 14 days: ₹199 / $9.99 per cycle, shown
+  // here as a monthly equivalent (x 30/14). Its real plan lives in
+  // web_subscriptions; profiles mirrors it as starter (see effectivePlans).
+  { id: "trial", label: "Trial", credits: 30, iris: true, interviewsPerMonth: 0, resumes: 3,
+    IN: { monthly: Math.round(199 * 30 / 14), quarterly: Math.round(199 * 90 / 14) },
+    INTL: { monthly: Math.round(9.99 * 30 / 14 * 100) / 100, quarterly: Math.round(9.99 * 90 / 14 * 100) / 100 } },
 ]
+
+/**
+ * The Dodo webhook mirrors a website Trial into profiles as "starter" (the app
+ * only knows starter/pro/ultra). Overlay the real plan from web_subscriptions.
+ */
+export async function webTrialUserIds(supabase: { from: (t: string) => any }): Promise<Set<string>> {
+  const { data } = await supabase.from("web_subscriptions").select("user_id").eq("plan", "trial").in("status", ["active", "on_hold"])
+  return new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id))
+}
 export const PLAN_IDS: PlanId[] = PLANS.map(p => p.id)
 export const FREE_SWIPES_PER_CYCLE = 10
 export const PLAN_BY_ID = Object.fromEntries(PLANS.map(p => [p.id, p])) as Record<PlanId, PlanPrice>

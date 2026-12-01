@@ -24,7 +24,7 @@ const INTL_MAP: Record<string, (typeof INTL)[number]> = Object.fromEntries(INTL.
 const IN_MAP: Record<string, (typeof IN)[number]>     = Object.fromEntries(IN.map((p) => [p.id, p]))
 
 const PC: Record<string, string> = {
-  free: "var(--muted-foreground)", starter: "var(--chart-2)", pro: "var(--chart-1)", ultra: "var(--chart-3)",
+  free: "var(--muted-foreground)", starter: "var(--chart-2)", pro: "var(--chart-1)", ultra: "var(--chart-3)", trial: "var(--chart-5)",
 }
 
 const TT = chartTooltip
