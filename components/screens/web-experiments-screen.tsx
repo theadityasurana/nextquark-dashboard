@@ -12,7 +12,7 @@ import { FlaskConical, RefreshCw } from "lucide-react"
 import { IrisAdminGate, irisAdminFetch } from "@/components/iris-admin-gate"
 import { istString } from "@/lib/ist"
 
-type Settings = { enabled: boolean; paywall_percent: number; run: string; started_at: string; updated_at: string; force_all?: boolean }
+type Settings = { enabled: boolean; paywall_percent: number; run: string; started_at: string; updated_at: string; force_all?: boolean; free_applications?: number }
 type Row = {
   run: string; variant: "paywall" | "control"; users: number; applied: number; saw_paywall: number
   paid: number; paid_after_first: number; avg_hours_to_pay: number | null; revenue: Record<string, number>
@@ -30,12 +30,13 @@ function Experiments() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [percent, setPercent] = useState(50)
+  const [freeApps, setFreeApps] = useState(3)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
     try {
       const d = await irisAdminFetch("/api/web-experiments")
-      setSettings(d.settings); setRows(d.results); setPercent(d.settings?.paywall_percent ?? 50)
+      setSettings(d.settings); setRows(d.results); setPercent(d.settings?.paywall_percent ?? 50); setFreeApps(d.settings?.free_applications ?? 3)
     } catch (e) { toast({ title: "Could not load", description: String((e as Error).message), variant: "destructive" }) }
   }, [toast])
   useEffect(() => { void load() }, [load])
@@ -44,7 +45,7 @@ function Experiments() {
     setBusy(true)
     try {
       const d = await irisAdminFetch("/api/web-experiments", { method: "POST", body: JSON.stringify(body) })
-      setSettings(d.settings); setPercent(d.settings.paywall_percent)
+      setSettings(d.settings); setPercent(d.settings.paywall_percent); setFreeApps(d.settings.free_applications ?? 3)
       toast({ title: msg })
       void load()
     } catch (e) { toast({ title: "Not saved", description: String((e as Error).message), variant: "destructive" }) }
@@ -61,7 +62,7 @@ function Experiments() {
           <div>
             <CardTitle className="flex items-center gap-2 text-base"><FlaskConical className="h-4 w-4" />Pay after the first application</CardTitle>
             <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-              Website only. New sign-ups (outside Africa) are split into two groups. <b>Paywall</b>: the onboarding application is free, then they must buy a plan (same rule as Africa).
+              Website only. New sign-ups (outside Africa) are split into two groups. <b>Paywall</b>: a few free applications (set below), then they must buy a plan.
               <b> Free swipes</b>: the usual free applications. Each person stays in their group. Turning it off sends everyone back to free swipes; results are kept.
             </p>
           </div>
@@ -93,14 +94,35 @@ function Experiments() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent className="space-y-3 py-5">
+          <div className="max-w-2xl">
+            <div className="font-semibold">Free applications before the paywall (Group B)</div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              How many applications the paywall group (and everyone, when "Everyone pays" is on) gets free on the website before they must buy a plan.
+              Credits they earn from referrals and follows still add on top. Africa keeps its own rule (1). Takes effect within a few minutes.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <input
+              type="range" min={1} max={10} step={1} value={freeApps}
+              onChange={e => setFreeApps(Number(e.target.value))}
+              className="w-64 accent-violet-600" aria-label="Free applications before the paywall"
+            />
+            <span className="text-sm w-40"><b className="text-lg">{freeApps}</b> free application{freeApps === 1 ? "" : "s"}</span>
+            <Button disabled={busy || !settings || freeApps === (settings?.free_applications ?? 3)} onClick={() => save({ freeApplications: freeApps }, `Group B now gets ${freeApps} free application${freeApps === 1 ? "" : "s"}`)}>Save</Button>
+          </div>
+        </CardContent>
+      </Card>
+
       <Card className={settings?.force_all ? "border-violet-500/60" : ""}>
         <CardContent className="flex flex-wrap items-center justify-between gap-4 py-5">
           <div className="max-w-2xl">
-            <div className="flex items-center gap-2 font-semibold">Everyone pays after the first application
+            <div className="flex items-center gap-2 font-semibold">Everyone pays after the free applications
               <Badge variant={settings?.force_all ? "default" : "secondary"}>{settings?.force_all ? "On: everyone is on Group B" : "Off"}</Badge>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              Puts <b>every website user</b> who isn't on a plan on the Group B rule: the onboarding application is free, then they must buy.
+              Puts <b>every website user</b> who isn't on a plan on the Group B rule: the free applications set above, then they must buy.
               That includes existing users and new sign-ups, whatever their test group, and skips the welcome emails. The mobile app is unaffected.
               Turn it off to go back to the split above; results and groups are kept.
             </p>
