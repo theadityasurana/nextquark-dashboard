@@ -1,6 +1,6 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { loadSupabaseLogs, logsConfigured } from "@/lib/supabase-logs"
+import { bucketMinutesFor, loadSupabaseLogs, logsConfigured } from "@/lib/supabase-logs"
 
 export const dynamic = "force-dynamic"
 
@@ -20,10 +20,14 @@ export const dynamic = "force-dynamic"
 type Metric = "login_failed" | "stuck_loading" | "no_jobs" | "profile_failed"
 const IST_OFFSET_MS = 330 * 60_000
 
-/** Start of the IST hour containing `t`, as an ISO string with +05:30. */
-function istHour(t: number): string {
+/** The ranges the page offers. The logs API caps a window at 24h. */
+export const RANGES = [1, 6, 12, 18, 24] as const
+
+/** Start of the IST bucket (`minutes` wide) containing `t`, as an ISO string with +05:30. */
+function istBucket(t: number, minutes: number): string {
   const shifted = new Date(t + IST_OFFSET_MS)
-  shifted.setUTCMinutes(0, 0, 0)
+  const m = shifted.getUTCMinutes()
+  shifted.setUTCMinutes(m - (m % minutes), 0, 0)
   return `${shifted.toISOString().slice(0, 19)}+05:30`
 }
 
@@ -32,8 +36,9 @@ function istHour(t: number): string {
  * Rebuild the app-report timeline on IST hours from the raw rows (paged:
  * PostgREST stops at 1000 rows).
  */
-async function experienceTimelineIst(admin: ReturnType<typeof createAdminClient>) {
-  const since = new Date(Date.now() - 24 * 3600_000).toISOString()
+async function experienceTimelineIst(admin: ReturnType<typeof createAdminClient>, hours: number) {
+  const minutes = bucketMinutesFor(hours)
+  const since = new Date(Date.now() - hours * 3600_000).toISOString()
   const rows: Array<{ occurred_at: string; kind: string; surface: string; cause: string; device_online: boolean | null; user_id: string | null; device_id: string }> = []
   for (let from = 0; from < 20_000; from += 1000) {
     const { data, error } = await admin
@@ -49,8 +54,9 @@ async function experienceTimelineIst(admin: ReturnType<typeof createAdminClient>
 
   const buckets = new Map<string, Record<Metric, Set<string>>>()
   const now = Date.now()
-  for (let i = 23; i >= 0; i--) {
-    buckets.set(istHour(now - i * 3600_000), { login_failed: new Set(), stuck_loading: new Set(), no_jobs: new Set(), profile_failed: new Set() })
+  const steps = Math.ceil((hours * 60) / minutes)
+  for (let i = steps - 1; i >= 0; i--) {
+    buckets.set(istBucket(now - i * minutes * 60_000, minutes), { login_failed: new Set(), stuck_loading: new Set(), no_jobs: new Set(), profile_failed: new Set() })
   }
   for (const r of rows) {
     if (r.cause === "user_error" || r.cause === "network" || r.device_online === false) continue
@@ -61,7 +67,7 @@ async function experienceTimelineIst(admin: ReturnType<typeof createAdminClient>
       : r.kind === "loading_stuck" ? "stuck_loading"
       : null
     if (!metric) continue
-    const b = buckets.get(istHour(Date.parse(r.occurred_at)))
+    const b = buckets.get(istBucket(Date.parse(r.occurred_at), minutes))
     if (!b) continue
     const person = r.user_id ?? `device:${r.device_id}`
     b[metric].add(person)
@@ -77,21 +83,23 @@ async function experienceTimelineIst(admin: ReturnType<typeof createAdminClient>
   }))
 }
 
-async function load() {
+async function load(hours: number) {
   const admin = createAdminClient()
   const [experience, timeline, logs] = await Promise.all([
-    admin.rpc("client_health_impact").then(
+    admin.rpc("client_health_impact", { p_hours: hours }).then(
       ({ data, error }) => (error ? { error: error.message } : { data }),
       (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
     ),
-    experienceTimelineIst(admin).catch(() => null),
-    logsConfigured() ? loadSupabaseLogs() : Promise.resolve(null),
+    experienceTimelineIst(admin, hours).catch(() => null),
+    logsConfigured() ? loadSupabaseLogs(hours) : Promise.resolve(null),
   ])
 
   const exp = "data" in experience && experience.data ? { ...experience.data, ...(timeline ? { timeline } : {}) } : null
 
   return Response.json({
     generatedAt: new Date().toISOString(),
+    hours,
+    bucketMinutes: bucketMinutesFor(hours),
     experience: exp,
     experienceError: "error" in experience ? experience.error : null,
     logsConfigured: logsConfigured(),
@@ -100,5 +108,7 @@ async function load() {
 }
 
 export function GET(request: Request) {
-  return cachedRoute(request, 60_000, load)
+  const asked = Number(new URL(request.url).searchParams.get("hours") ?? 24)
+  const hours = (RANGES as readonly number[]).includes(asked) ? asked : 24
+  return cachedRoute(request, 60_000, () => load(hours))
 }

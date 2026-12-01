@@ -2,7 +2,7 @@
 
 import { useApi } from "@/lib/api-cache"
 import {
-  PageHeader, Panel, PanelHeader, Section, StatCard, KpiGrid, EmptyState, ChartSkeleton,
+  PageHeader, Panel, PanelHeader, Section, StatCard, KpiGrid, EmptyState, ChartSkeleton, Segmented,
   chartTooltip, axisTick, gridStroke,
 } from "@/components/ui/dashboard"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { RefreshCw, Users, LogIn, Loader, BriefcaseBusiness, UserX, ServerCrash, KeyRound } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useState } from "react"
 import { istString } from "@/lib/ist"
 
 // ─── Shapes ──────────────────────────────────────────────────────────────────
@@ -47,6 +48,8 @@ type LogName = "services" | "impact" | "impact_timeline" | "paths" | "timeline" 
 
 interface DowntimeData {
   generatedAt: string
+  hours?: number
+  bucketMinutes?: number
   experience: Experience | null
   experienceError: string | null
   logsConfigured: boolean
@@ -96,6 +99,35 @@ const SERVICE_COLORS: Record<string, string> = {
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0)
 const hourLabel = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", timeZone: "Asia/Kolkata" })
+/** Chart tick: "3 pm" for hourly buckets, "3:15 pm" for minute buckets (IST). */
+const bucketLabel = (iso: string, minutes = 60) =>
+  minutes >= 60 ? hourLabel(iso) : new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
+
+const RANGES = [
+  { value: "1", label: "1h" },
+  { value: "6", label: "6h" },
+  { value: "12", label: "12h" },
+  { value: "18", label: "18h" },
+  { value: "24", label: "24h" },
+] as const
+type RangeValue = (typeof RANGES)[number]["value"]
+
+/** How the page talks about the selected window. */
+interface Range {
+  hours: number
+  /** "1h", "6h" … for column headers. */
+  short: string
+  /** "the last hour", "the last 6 hours" … for sentences. */
+  long: string
+  /** Chart bucket width in minutes. */
+  minutes: number
+}
+const rangeOf = (hours: number, minutes: number): Range => ({
+  hours,
+  short: `${hours}h`,
+  long: hours === 1 ? "the last hour" : `the last ${hours} hours`,
+  minutes,
+})
 const ago = (iso: string | null | undefined) => {
   if (!iso) return "—"
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
@@ -146,7 +178,12 @@ function rowsOf(r: LogResult | undefined): Row[] {
 // ─── Screen ──────────────────────────────────────────────────────────────────
 
 export function DowntimeScreen() {
-  const { data, error, isLoading, isUpdating, refresh } = useApi<DowntimeData>("/api/downtime")
+  const [rangeValue, setRangeValue] = useState<RangeValue>("24")
+  const { data, error, isLoading, isUpdating, isSwitching, refresh } = useApi<DowntimeData>(`/api/downtime?hours=${rangeValue}`)
+  const hours = Number(rangeValue)
+  const range = rangeOf(hours, data?.hours === hours && data.bucketMinutes ? data.bucketMinutes : hours <= 1 ? 5 : hours <= 6 ? 15 : 60)
+  // "x in last hour" says nothing new when the whole window is the last hour.
+  const lastHour = (n: number) => (hours === 1 ? undefined : `${n} in last hour`)
   const exp = data?.experience ?? null
   const m = (k: MetricKey): Metric => exp?.metrics?.[k] ?? { people_1h: 0, people_24h: 0, events_24h: 0, user_error_24h: 0, offline_24h: 0, signed_in_24h: 0 }
 
@@ -162,16 +199,20 @@ export function DowntimeScreen() {
       <PageHeader
         eyebrow="System"
         title="Downtime impact"
-        description="How many people Supabase, Auth and Postgres problems affected in the last hour and the last 24 hours."
+        description={`How many people Supabase, Auth and Postgres problems affected in ${range.long}.`}
         actions={
+          <>
+          <Segmented value={rangeValue} onChange={(v) => setRangeValue(v as RangeValue)} options={RANGES.map((r) => ({ value: r.value, label: r.label }))} />
           <Button variant="outline" size="sm" onClick={refresh} disabled={isUpdating}>
             <RefreshCw className={cn("h-4 w-4", isUpdating && "animate-spin")} />
             Refresh
           </Button>
+          </>
         }
       />
 
       {error && <p className="text-sm text-destructive">Couldn&apos;t load: {error.message}</p>}
+      {isSwitching && <p className="text-[13px] text-muted-foreground">Loading {range.long}…</p>}
       {data?.experienceError && (
         <Panel className="p-4 text-[13px]">
           <p className="font-semibold text-destructive">User reports are unavailable</p>
@@ -184,18 +225,18 @@ export function DowntimeScreen() {
       {/* ── People affected (Supabase logs: has history) ─────────────────── */}
       <Section
         title="People affected"
-        description="From Supabase's own logs, so it covers every app version and the full last 24 hours. A person is their account, or their IP when signed out. Dashboard and worker traffic is left out."
+        description={`From Supabase's own logs, so it covers every app version and all of ${range.long}.`} 
       >
         {data && !data.logsConfigured ? (
           <Panel>
             <EmptyState
               icon={KeyRound}
               title="Supabase logs aren't connected"
-              description="Add SUPABASE_ACCESS_TOKEN to the dashboard's environment to see the last 24 hours."
+              description="Add SUPABASE_ACCESS_TOKEN to the dashboard's environment to see Supabase's logs."
             />
           </Panel>
         ) : (
-          <LogImpact logs={data?.logs ?? null} loading={isLoading} app={exp} />
+          <LogImpact logs={data?.logs ?? null} loading={isLoading} app={exp} range={range} lastHour={lastHour} />
         )}
       </Section>
 
@@ -206,32 +247,32 @@ export function DowntimeScreen() {
       >
         <KpiGrid cols={5}>
           <StatCard label="People affected" icon={Users} value={isLoading ? "—" : exp?.totals.people_24h ?? 0}
-            delta={`${exp?.totals.people_1h ?? 0} in last hour`} deltaTone={(exp?.totals.people_1h ?? 0) > 0 ? "negative" : "neutral"}
-            footnote="24h, any of the below" />
+            delta={lastHour(exp?.totals.people_1h ?? 0)} deltaTone={(exp?.totals.people_1h ?? 0) > 0 ? "negative" : "neutral"}
+            footnote={`${range.short}, any of the below`} />
           <StatCard label="Couldn't log in" icon={LogIn} value={isLoading ? "—" : m("login_failed").people_24h}
-            delta={`${m("login_failed").people_1h} in last hour`} deltaTone={m("login_failed").people_1h > 0 ? "negative" : "neutral"}
+            delta={lastHour(m("login_failed").people_1h)} deltaTone={m("login_failed").people_1h > 0 ? "negative" : "neutral"}
             footnote={excluded("login_failed")} />
           <StatCard label="Only saw a loading screen" icon={Loader} value={isLoading ? "—" : m("stuck_loading").people_24h}
-            delta={`${m("stuck_loading").people_1h} in last hour`} deltaTone={m("stuck_loading").people_1h > 0 ? "negative" : "neutral"}
+            delta={lastHour(m("stuck_loading").people_1h)} deltaTone={m("stuck_loading").people_1h > 0 ? "negative" : "neutral"}
             footnote={exp?.stuck_durations?.ended ? `Cleared after ${secs(exp.stuck_durations.p50_ms)} typically (p90 ${secs(exp.stuck_durations.p90_ms)})` : "Spinner up past 10s (8s at web launch)"} />
           <StatCard label="Didn't see jobs" icon={BriefcaseBusiness} value={isLoading ? "—" : m("no_jobs").people_24h}
-            delta={`${m("no_jobs").people_1h} in last hour`} deltaTone={m("no_jobs").people_1h > 0 ? "negative" : "neutral"}
+            delta={lastHour(m("no_jobs").people_1h)} deltaTone={m("no_jobs").people_1h > 0 ? "negative" : "neutral"}
             footnote="Feed error screen, or feed loader stuck" />
           <StatCard label="Profile didn't load" icon={UserX} value={isLoading ? "—" : m("profile_failed").people_24h}
-            delta={`${m("profile_failed").people_1h} in last hour`} deltaTone={m("profile_failed").people_1h > 0 ? "negative" : "neutral"}
+            delta={lastHour(m("profile_failed").people_1h)} deltaTone={m("profile_failed").people_1h > 0 ? "negative" : "neutral"}
             footnote={excluded("profile_failed")} />
         </KpiGrid>
 
         <Panel>
-          <PanelHeader title="Reports per hour" description="People per IST hour, last 24 hours" />
+          <PanelHeader title={range.minutes >= 60 ? "Reports per hour" : `Reports per ${range.minutes} minutes`} description={`People per IST ${range.minutes >= 60 ? "hour" : `${range.minutes}-minute slot`}, ${range.long}`} />
           <div className="h-[240px] px-2 pb-4">
             {isLoading ? <ChartSkeleton className="h-full" /> : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={exp?.timeline ?? []} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke={gridStroke} />
-                  <XAxis dataKey="hour" tickFormatter={hourLabel} tick={axisTick} axisLine={false} tickLine={false} interval={3} tickMargin={8} />
+                  <XAxis dataKey="hour" tickFormatter={(h) => bucketLabel(String(h), range.minutes)} tick={axisTick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={28} tickMargin={8} />
                   <YAxis tick={axisTick} axisLine={false} tickLine={false} width={32} allowDecimals={false} />
-                  <Tooltip contentStyle={chartTooltip} labelFormatter={(h) => `${hourLabel(String(h))} IST`} cursor={{ fill: "color-mix(in oklch, var(--foreground) 4%, transparent)" }} />
+                  <Tooltip contentStyle={chartTooltip} labelFormatter={(h) => `${bucketLabel(String(h), range.minutes)} IST`} cursor={{ fill: "color-mix(in oklch, var(--foreground) 4%, transparent)" }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
                   {METRIC_SERIES.map((s) => (
                     <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} maxBarSize={22} radius={[3, 3, 0, 0]} />
@@ -245,7 +286,7 @@ export function DowntimeScreen() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel>
             <PanelHeader title="Where it happened" description="Screen or sign-in method, outage-related only" />
-            <Table head={["Where", "What", "People", "Events"]} empty={!exp?.by_surface.length && "Nothing reported in the last 24h."}>
+            <Table head={["Where", "What", "People", "Events"]} empty={!exp?.by_surface.length && `Nothing reported in ${range.long}.`}>
               {exp?.by_surface.map((r) => (
                 <tr key={`${r.kind}-${r.surface}`}>
                   <Td first>{SURFACE[r.surface] ?? r.surface}</Td>
@@ -258,7 +299,7 @@ export function DowntimeScreen() {
           </Panel>
           <Panel>
             <PanelHeader title="Why" description="Every report, including the ones not counted above" />
-            <Table head={["Cause", "What", "People", "Events"]} empty={!exp?.by_cause.length && "Nothing reported in the last 24h."}>
+            <Table head={["Cause", "What", "People", "Events"]} empty={!exp?.by_cause.length && `Nothing reported in ${range.long}.`}>
               {exp?.by_cause.map((r) => (
                 <tr key={`${r.kind}-${r.cause}`} className={cn((r.cause === "user_error" || r.cause === "network") && "text-muted-foreground")}>
                   <Td first>{CAUSE[r.cause] ?? r.cause}</Td>
@@ -273,7 +314,7 @@ export function DowntimeScreen() {
 
         <Panel>
           <PanelHeader title="Top errors people hit" description="Grouped by message, most people first" />
-          <Table head={["Error", "Service", "Status", "People", "Events", "Last"]} empty={!exp?.top_errors.length && "No outage-related errors in the last 24h."}>
+          <Table head={["Error", "Service", "Status", "People", "Events", "Last"]} empty={!exp?.top_errors.length && `No outage-related errors in ${range.long}.`}>
             {exp?.top_errors.map((r, i) => (
               <tr key={i}>
                 <Td first>
@@ -307,7 +348,7 @@ export function DowntimeScreen() {
       {/* ── Supabase's own logs ─────────────────────────────────────────── */}
       <Section
         title="What Supabase saw"
-        description="Failed requests from Supabase's gateway, Auth and Postgres logs over the last 24h. This includes people on app versions that don't report yet."
+        description={`Failed requests from Supabase's gateway, Auth and Postgres logs over ${range.long}.`}
       >
         {data && !data.logsConfigured ? (
           <Panel>
@@ -318,7 +359,7 @@ export function DowntimeScreen() {
             />
           </Panel>
         ) : (
-          <SupabaseLogs logs={data?.logs ?? null} loading={isLoading} />
+          <SupabaseLogs logs={data?.logs ?? null} loading={isLoading} range={range} lastHour={lastHour} />
         )}
       </Section>
 
@@ -353,13 +394,13 @@ export function DowntimeScreen() {
 
 type ImpactKey = "affected" | "login_failed" | "stuck_loading" | "no_jobs" | "profile_failed"
 
-function LogImpact({ logs, loading, app }: { logs: (Record<LogName, LogResult> & { fetchedAt: string }) | null; loading: boolean; app: Experience | null }) {
+function LogImpact({ logs, loading, app, range, lastHour }: { logs: (Record<LogName, LogResult> & { fetchedAt: string }) | null; loading: boolean; app: Experience | null; range: Range; lastHour: (n: number) => string | undefined }) {
   const row = rowsOf(logs?.impact)[0] ?? {}
   const v = (k: ImpactKey, w: "24h" | "1h" | "signed_in") => n(row[`${k}_${w}`])
   const appPeople = (k: MetricKey) => app?.metrics?.[k]?.people_24h ?? 0
   const tile = (k: ImpactKey, label: string, icon: React.ElementType, how: string, appKey?: MetricKey) => (
     <StatCard label={label} icon={icon} value={loading ? "—" : v(k, "24h")}
-      delta={`${v(k, "1h")} in last hour`} deltaTone={v(k, "1h") > 0 ? "negative" : "neutral"}
+      delta={lastHour(v(k, "1h"))} deltaTone={v(k, "1h") > 0 ? "negative" : "neutral"}
       footnote={`${how} · ${v(k, "signed_in")} signed in${appKey ? ` · app reported ${appPeople(appKey)}` : ""}`} />
   )
   const timeline = rowsOf(logs?.impact_timeline).map((r) => ({
@@ -382,17 +423,17 @@ function LogImpact({ logs, loading, app }: { logs: (Record<LogName, LogResult> &
       <LogError result={logs?.impact} />
 
       <Panel>
-        <PanelHeader title="People affected per hour" description={`Last 24 hours, IST${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
+        <PanelHeader title={range.minutes >= 60 ? "People affected per hour" : `People affected per ${range.minutes} minutes`} description={`${range.long[0].toUpperCase()}${range.long.slice(1)}, IST${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
         <div className="h-[260px] px-2 pb-4">
           {loading ? <ChartSkeleton className="h-full" /> : timeline.length === 0 ? (
-            <p className="flex h-full items-center justify-center text-[13px] text-muted-foreground">Nobody affected in the last 24h.</p>
+            <p className="flex h-full items-center justify-center text-[13px] text-muted-foreground">Nobody affected in {range.long}.</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={timeline} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke={gridStroke} />
-                <XAxis dataKey="hour" tickFormatter={hourLabel} tick={axisTick} axisLine={false} tickLine={false} interval={2} tickMargin={8} />
+                <XAxis dataKey="hour" tickFormatter={(h) => bucketLabel(String(h), range.minutes)} tick={axisTick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={28} tickMargin={8} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
-                <Tooltip contentStyle={chartTooltip} labelFormatter={(h) => `${hourLabel(String(h))} IST`} cursor={{ fill: "color-mix(in oklch, var(--foreground) 4%, transparent)" }} />
+                <Tooltip contentStyle={chartTooltip} labelFormatter={(h) => `${bucketLabel(String(h), range.minutes)} IST`} cursor={{ fill: "color-mix(in oklch, var(--foreground) 4%, transparent)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
                 {METRIC_SERIES.map((s) => (
                   <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} maxBarSize={22} radius={[3, 3, 0, 0]} />
@@ -407,7 +448,7 @@ function LogImpact({ logs, loading, app }: { logs: (Record<LogName, LogResult> &
   )
 }
 
-function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & { fetchedAt: string }) | null; loading: boolean }) {
+function SupabaseLogs({ logs, loading, range, lastHour }: { logs: (Record<LogName, LogResult> & { fetchedAt: string }) | null; loading: boolean; range: Range; lastHour: (n: number) => string | undefined }) {
   const services = rowsOf(logs?.services)
   const sum = (k: string) => services.reduce((s, r) => s + n(r[k]), 0)
   const auth = services.find((r) => r.service === "auth")
@@ -431,23 +472,23 @@ function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & {
     <>
       <KpiGrid cols={4}>
         <StatCard label="Logins that failed on our side" icon={LogIn} value={loading ? "—" : loginBad}
-          delta={`${loginBad1h} in last hour`} deltaTone={loginBad1h > 0 ? "negative" : "neutral"}
+          delta={lastHour(loginBad1h)} deltaTone={loginBad1h > 0 ? "negative" : "neutral"}
           footnote={auth ? `${n(auth.login_failed_ips)} IPs (${n(auth.login_failed_ips_1h)} in 1h) · of ${n(auth.login_attempts).toLocaleString()} attempts · ${n(auth.login_rejected)} wrong credentials` : "No auth traffic logged"} />
         <StatCard label="Signed-in users with failed requests" icon={Users} value={loading ? "—" : Math.max(0, ...services.map((r) => n(r.users_24h)))}
-          delta={`${Math.max(0, ...services.map((r) => n(r.users_1h)))} in last hour`} deltaTone={services.some((r) => n(r.users_1h) > 0) ? "negative" : "neutral"}
+          delta={lastHour(Math.max(0, ...services.map((r) => n(r.users_1h))))} deltaTone={services.some((r) => n(r.users_1h) > 0) ? "negative" : "neutral"}
           footnote="5xx or 429 · worst service (per-service below)" />
         <StatCard label="Server errors (5xx)" icon={ServerCrash} value={loading ? "—" : sum("errors_5xx")}
-          delta={`${sum("errors_5xx_1h")} in last hour`}
+          delta={lastHour(sum("errors_5xx_1h"))}
           deltaTone={sum("errors_5xx_1h") > 0 ? "negative" : "neutral"}
           footnote={`of ${sum("requests").toLocaleString()} requests`} />
         <StatCard label="Postgres errors" icon={ServerCrash} value={loading ? "—" : rowsOf(logs?.postgres).reduce((s, r) => s + n(r.n), 0)}
-          delta={`${rowsOf(logs?.postgres).reduce((s, r) => s + n(r.n_1h), 0)} in last hour`}
+          delta={lastHour(rowsOf(logs?.postgres).reduce((s, r) => s + n(r.n_1h), 0))}
           footnote={`${rowsOf(logs?.postgres).filter((r) => r.severity !== "ERROR").reduce((s, r) => s + n(r.n), 0)} fatal / panic`} />
       </KpiGrid>
 
       <Panel>
         <PanelHeader title="By service" description={`Users = distinct signed-in accounts; IPs include signed-out people${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
-        <Table head={["Service", "Requests", "5xx · 24h", "5xx · 1h", "429", "Users · 24h", "Users · 1h", "IPs · 24h", "IPs · 1h"]}
+        <Table head={range.hours === 1 ? ["Service", "Requests", "5xx", "429", "Users", "IPs"] : ["Service", "Requests", `5xx · ${range.short}`, "5xx · 1h", "429", `Users · ${range.short}`, "Users · 1h", `IPs · ${range.short}`, "IPs · 1h"]}
           empty={!loading && !services.length && "No requests logged."}>
           {services.map((r) => {
             const s = String(r.service)
@@ -456,12 +497,12 @@ function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & {
                 <Td first>{SERVICE[s] ?? s}</Td>
                 <Td>{n(r.requests).toLocaleString()}</Td>
                 <Td className={cn(n(r.errors_5xx) > 0 && "font-semibold text-destructive")}>{n(r.errors_5xx)}</Td>
-                <Td className={cn(n(r.errors_5xx_1h) > 0 && "font-semibold text-destructive")}>{n(r.errors_5xx_1h)}</Td>
+                {range.hours > 1 && <Td className={cn(n(r.errors_5xx_1h) > 0 && "font-semibold text-destructive")}>{n(r.errors_5xx_1h)}</Td>}
                 <Td>{n(r.rate_limited)}</Td>
                 <Td className={cn(n(r.users_24h) > 0 && "font-semibold")}>{n(r.users_24h)}</Td>
-                <Td>{n(r.users_1h)}</Td>
+                {range.hours > 1 && <Td>{n(r.users_1h)}</Td>}
                 <Td>{n(r.ips_24h)}</Td>
-                <Td>{n(r.ips_1h)}</Td>
+                {range.hours > 1 && <Td>{n(r.ips_1h)}</Td>}
               </tr>
             )
           })}
@@ -470,17 +511,17 @@ function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & {
       </Panel>
 
       <Panel>
-        <PanelHeader title="Failed requests per hour" description="5xx and 429, by service, IST" />
+        <PanelHeader title={range.minutes >= 60 ? "Failed requests per hour" : `Failed requests per ${range.minutes} minutes`} description={`5xx and 429, by service, ${range.long}, IST`} />
         <div className="h-[220px] px-2 pb-4">
           {loading ? <ChartSkeleton className="h-full" /> : timeline.length === 0 ? (
-            <p className="flex h-full items-center justify-center text-[13px] text-muted-foreground">No failed requests in the last 24h.</p>
+            <p className="flex h-full items-center justify-center text-[13px] text-muted-foreground">No failed requests in {range.long}.</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={timeline} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke={gridStroke} />
-                <XAxis dataKey="hour" tickFormatter={hourLabel} tick={axisTick} axisLine={false} tickLine={false} minTickGap={24} tickMargin={8} />
+                <XAxis dataKey="hour" tickFormatter={(h) => bucketLabel(String(h), range.minutes)} tick={axisTick} axisLine={false} tickLine={false} minTickGap={24} tickMargin={8} />
                 <YAxis tick={axisTick} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
-                <Tooltip contentStyle={chartTooltip} labelFormatter={(h) => `${hourLabel(String(h))} IST`} cursor={{ fill: "color-mix(in oklch, var(--foreground) 4%, transparent)" }} />
+                <Tooltip contentStyle={chartTooltip} labelFormatter={(h) => `${bucketLabel(String(h), range.minutes)} IST`} cursor={{ fill: "color-mix(in oklch, var(--foreground) 4%, transparent)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
                 {[...seenServices].map((s) => (
                   <Bar key={s} dataKey={s} name={SERVICE[s] ?? s} stackId="a" fill={SERVICE_COLORS[s] ?? "var(--chart-2)"} maxBarSize={22} />
@@ -511,7 +552,7 @@ function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & {
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>
           <PanelHeader title="Auth errors" description="From the Auth server's own log" />
-          <Table head={["Message", "Status", "24h", "1h"]} empty={!loading && logs?.auth.ok && !rowsOf(logs.auth).length && "None."}>
+          <Table head={range.hours === 1 ? ["Message", "Status", "Count"] : ["Message", "Status", range.short, "1h"]} empty={!loading && logs?.auth.ok && !rowsOf(logs.auth).length && "None."}>
             {rowsOf(logs?.auth).map((r, i) => (
               <tr key={i}>
                 <Td first className="break-words">
@@ -520,7 +561,7 @@ function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & {
                 </Td>
                 <Td>{n(r.status) || "—"}</Td>
                 <Td>{n(r.n)}</Td>
-                <Td>{n(r.n_1h)}</Td>
+                {range.hours > 1 && <Td>{n(r.n_1h)}</Td>}
               </tr>
             ))}
           </Table>
@@ -528,13 +569,13 @@ function SupabaseLogs({ logs, loading }: { logs: (Record<LogName, LogResult> & {
         </Panel>
         <Panel>
           <PanelHeader title="Postgres errors" description="ERROR, FATAL and PANIC lines" />
-          <Table head={["Message", "Level", "24h", "1h"]} empty={!loading && logs?.postgres.ok && !rowsOf(logs.postgres).length && "None."}>
+          <Table head={range.hours === 1 ? ["Message", "Level", "Count"] : ["Message", "Level", range.short, "1h"]} empty={!loading && logs?.postgres.ok && !rowsOf(logs.postgres).length && "None."}>
             {rowsOf(logs?.postgres).map((r, i) => (
               <tr key={i}>
                 <Td first className="break-words">{r.message}</Td>
                 <Td className={cn(r.severity !== "ERROR" && "font-semibold text-destructive")}>{r.severity}</Td>
                 <Td>{n(r.n)}</Td>
-                <Td>{n(r.n_1h)}</Td>
+                {range.hours > 1 && <Td>{n(r.n_1h)}</Td>}
               </tr>
             ))}
           </Table>

@@ -60,9 +60,13 @@ const IMPACT = {
   no_jobs: `${JOBS_FEED} and (${FAILED} or ${SLOW})`,
   profile_failed: `${PROFILE} and (${FAILED} or ${SLOW})`,
 }
-const IST_HOUR = `formatDateTime(toStartOfHour(timestamp, 'Asia/Kolkata'), '%Y-%m-%dT%H:00:00+05:30', 'Asia/Kolkata')`
+/** Chart bucket in IST: 5 min for 1h, 15 min up to 6h, else hourly. */
+export const bucketMinutesFor = (hours: number) => (hours <= 1 ? 5 : hours <= 6 ? 15 : 60)
+const istBucket = (minutes: number) =>
+  `formatDateTime(toStartOfInterval(timestamp, INTERVAL ${minutes} MINUTE, 'Asia/Kolkata'), '%Y-%m-%dT%H:%i:00+05:30', 'Asia/Kolkata')`
 
-export const LOG_QUERIES = {
+/** Fields named *_24h mean "in the selected range" (up to 24h); *_1h is always the last hour. */
+export const logQueries = (bucketMinutes: number) => ({
   /**
    * Per service: requests, failures, and the distinct signed-in users and IPs
    * behind the failures. The auth row also carries login-attempt outcomes.
@@ -105,7 +109,7 @@ export const LOG_QUERIES = {
 
   /** The same, per IST hour. */
   impact_timeline: `
-    select ${IST_HOUR} as hour,
+    select ${istBucket(bucketMinutes)} as hour,
       ${Object.entries(IMPACT).map(([k, c]) => `uniqExactIf(${PERSON}, ${c}) as ${k}`).join(",\n      ")}
     from logs
     where source = 'edge_logs' and ${PERSON_TRAFFIC}
@@ -115,7 +119,7 @@ export const LOG_QUERIES = {
 
   /** Hourly failed requests per service (IST hours). */
   timeline: `
-    select ${IST_HOUR} as hour, ${SERVICE} as service, count() as n
+    select ${istBucket(bucketMinutes)} as hour, ${SERVICE} as service, count() as n
     from logs
     where source = 'edge_logs' and ${FAILED}
     group by hour, service
@@ -166,10 +170,10 @@ export const LOG_QUERIES = {
     group by message, error_code, status, path
     order by n desc
     limit 15`,
-} as const
+})
 
-export type LogQueryName = keyof typeof LOG_QUERIES
-export type SupabaseLogs = Record<LogQueryName, LogResult<Row>> & { fetchedAt: string }
+export type LogQueryName = keyof ReturnType<typeof logQueries>
+export type SupabaseLogs = Record<LogQueryName, LogResult<Row>> & { fetchedAt: string; hours: number; bucketMinutes: number }
 
 export function logsConfigured(): boolean {
   return !!process.env.SUPABASE_ACCESS_TOKEN
@@ -201,30 +205,35 @@ async function runLogQuery(sql: string, start: Date, end: Date): Promise<LogResu
 }
 
 const CACHE_MS = 3 * 60_000
-let cached: SupabaseLogs | null = null
-let inFlight: Promise<SupabaseLogs> | null = null
+const cache = new Map<number, SupabaseLogs>()
+const inFlight = new Map<number, Promise<SupabaseLogs>>()
 
 /**
- * Runs every log query over the last 24h. Cached for a few minutes; a query
- * that fails on refresh keeps its last good result.
+ * Runs every log query over the last `hours` (1–24; the logs API caps a window
+ * at 24h). Cached per range for a few minutes; a query that fails on refresh
+ * keeps its last good result.
  */
-export function loadSupabaseLogs(): Promise<SupabaseLogs> {
-  if (cached && Date.now() - Date.parse(cached.fetchedAt) < CACHE_MS) return Promise.resolve(cached)
-  if (inFlight) return inFlight
-  inFlight = (async () => {
+export function loadSupabaseLogs(hours = 24): Promise<SupabaseLogs> {
+  const h = Math.min(24, Math.max(1, Math.round(hours)))
+  const hit = cache.get(h)
+  if (hit && Date.now() - Date.parse(hit.fetchedAt) < CACHE_MS) return Promise.resolve(hit)
+  const running = inFlight.get(h)
+  if (running) return running
+  const load = (async () => {
     const end = new Date()
-    const start = new Date(end.getTime() - 24 * 3600_000 + 60_000) // inside the 24h cap after minute rounding
-    const names = Object.keys(LOG_QUERIES) as LogQueryName[]
-    const results = await Promise.all(names.map((n) => runLogQuery(LOG_QUERIES[n], start, end)))
-    const next = { fetchedAt: end.toISOString() } as SupabaseLogs
+    const start = new Date(end.getTime() - h * 3600_000 + (h === 24 ? 60_000 : 0)) // inside the 24h cap after minute rounding
+    const bucketMinutes = bucketMinutesFor(h)
+    const queries = logQueries(bucketMinutes)
+    const names = Object.keys(queries) as LogQueryName[]
+    const results = await Promise.all(names.map((n) => runLogQuery(queries[n], start, end)))
+    const prev = cache.get(h)
+    const next = { fetchedAt: end.toISOString(), hours: h, bucketMinutes } as SupabaseLogs
     names.forEach((n, i) => {
-      const prev = cached?.[n]
-      next[n] = !results[i].ok && prev?.ok ? prev : results[i]
+      next[n] = !results[i].ok && prev?.[n]?.ok ? prev[n] : results[i]
     })
-    cached = next
+    cache.set(h, next)
     return next
-  })().finally(() => {
-    inFlight = null
-  })
-  return inFlight
+  })().finally(() => inFlight.delete(h))
+  inFlight.set(h, load)
+  return load
 }
