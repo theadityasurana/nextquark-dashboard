@@ -260,6 +260,16 @@ export function QueueScreen() {
     } catch (err) { console.error('Failed to delete all pending:', err) }
   }
 
+  const [holdingPremiumPending, setHoldingPremiumPending] = useState(false)
+  const handleHoldAllPremiumPending = async () => {
+    setHoldingPremiumPending(true)
+    try {
+      await fetch('/api/live-queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ holdAllPremiumPending: true }) })
+      refreshQueue()
+    } catch (err) { console.error('Failed to hold premium pending:', err) }
+    finally { setHoldingPremiumPending(false) }
+  }
+
   const [completingFreePending, setCompletingFreePending] = useState(false)
   const handleCompleteFreePending = async () => {
     setCompletingFreePending(true)
@@ -359,12 +369,13 @@ export function QueueScreen() {
                 Complete free pending · {freePending}
               </Button>
             )}
-            {n('pending') > 0 && (
-              <Button variant="outline" size="sm" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setConfirmDeleteAllPending(true)}>
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete pending · {n('pending')}
+            {n('pending') > 0 && n('premium') > 0 && (
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={holdingPremiumPending} onClick={handleHoldAllPremiumPending}>
+                {holdingPremiumPending ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <PauseCircle className="h-3.5 w-3.5 text-warning" />}
+                Hold premium pending
               </Button>
             )}
+
           </>
         }
       />

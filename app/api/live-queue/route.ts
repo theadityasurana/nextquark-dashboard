@@ -151,6 +151,16 @@ export async function POST(request: Request) {
       if (error) return Response.json({ error: error.message }, { status: 500 })
       return Response.json({ success: true })
     }
+    if (body.holdAllPremiumPending) {
+      const supabase = createAdminClient()
+      const { error } = await supabase
+        .from('live_application_queue')
+        .update({ on_hold: true })
+        .eq('status', 'pending')
+        .eq('is_premium', true)
+      if (error) return Response.json({ error: error.message }, { status: 500 })
+      return Response.json({ success: true })
+    }
     return Response.json({ error: 'Unknown action' }, { status: 400 })
   } catch {
     return Response.json({ error: 'Failed to process' }, { status: 500 })
