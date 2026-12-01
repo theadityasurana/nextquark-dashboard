@@ -29,12 +29,11 @@ export const PLANS: PlanPrice[] = [
     IN: { monthly: 999, quarterly: 2399 }, INTL: { monthly: 39.99, quarterly: 95.99 } },
   { id: "ultra", label: "Ultra", credits: 500, iris: true, interviewsPerMonth: 10, resumes: 5,
     IN: { monthly: 2199, quarterly: 5999 }, INTL: { monthly: 59.99, quarterly: 143.99 } },
-  // Website-only (Dodo), billed every 14 days: ₹199 / $9.99 per cycle, shown
-  // here as a monthly equivalent (x 30/14). Its real plan lives in
-  // web_subscriptions; profiles mirrors it as starter (see effectivePlans).
+  // Website-only (Dodo), billed every 14 days: ₹199 / $9.99 per cycle.
+  // Its real plan lives in web_subscriptions; profiles mirrors it as starter (see effectivePlans).
   { id: "trial", label: "Trial", credits: 30, iris: true, interviewsPerMonth: 0, resumes: 3,
-    IN: { monthly: Math.round(199 * 30 / 14), quarterly: Math.round(199 * 90 / 14) },
-    INTL: { monthly: Math.round(9.99 * 30 / 14 * 100) / 100, quarterly: Math.round(9.99 * 90 / 14 * 100) / 100 } },
+    IN: { monthly: 199, quarterly: 199 },
+    INTL: { monthly: 9.99, quarterly: 9.99 } },
 ]
 
 /**
