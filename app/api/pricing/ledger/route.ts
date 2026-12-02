@@ -8,7 +8,7 @@ import { loadLedger, INR_PER_USD } from "@/lib/revenue"
 
 async function load(): Promise<Response> {
   const supabase = createAdminClient()
-  const { charges } = await loadLedger(supabase)
+  const { charges, dodo, dodoError } = await loadLedger(supabase)
 
   const ids = [...new Set(charges.map((c) => c.userId).filter(Boolean))] as string[]
   const people = new Map<string, { email: string | null; full_name: string | null }>()
@@ -19,15 +19,23 @@ async function load(): Promise<Response> {
 
   return NextResponse.json({
     inrPerUsd: INR_PER_USD,
+    dodoConnected: !!dodo,
+    dodoError,
+    dodo: dodo && {
+      grossUSD: dodo.grossUSD, taxUSD: dodo.taxUSD, feeUSD: dodo.feeUSD, netUSD: dodo.netUSD, discountUSD: dodo.discountUSD,
+      paidOutUSD: dodo.paidOutUSD, payoutFeesUSD: dodo.payoutFeesUSD, balanceUSD: dodo.balanceUSD, payouts: dodo.payouts,
+    },
     charges: charges.map((c) => ({
       ...c,
       usd: Math.round(c.usd * 100) / 100,
-      email: c.userId ? people.get(c.userId)?.email ?? null : null,
-      name: c.userId ? people.get(c.userId)?.full_name ?? null : null,
+      grossUSD: Math.round(c.grossUSD * 100) / 100,
+      email: (c.userId ? people.get(c.userId)?.email : null) ?? c.customerEmail ?? null,
+      name: (c.userId ? people.get(c.userId)?.full_name : null) ?? c.customerName ?? null,
     })),
   })
 }
 
 export function GET(request: Request) {
-  return cachedRoute(request, 120_000, load)
+  // Dodo reads ~30 payments one by one: keep it for 5 minutes.
+  return cachedRoute(request, 300_000, load)
 }

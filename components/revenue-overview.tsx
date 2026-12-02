@@ -18,9 +18,14 @@ type Source = "web" | "play" | "razorpay"
 interface Charge {
   id: string; at: string; userId: string | null; source: Source; plan: string | null
   kind: "new" | "renewal"; amount: number; currency: string; usd: number; estimated: boolean
+  grossUSD: number; taxUSD: number; feeUSD: number; discountUSD: number; discountCode: string | null; exact: boolean
   email: string | null; name: string | null
 }
-interface Ledger { inrPerUsd: number; charges: Charge[] }
+interface DodoTotals {
+  grossUSD: number; taxUSD: number; feeUSD: number; netUSD: number; discountUSD: number
+  paidOutUSD: number; payoutFeesUSD: number; balanceUSD: number; payouts: { at: string; amountUSD: number; status: string }[]
+}
+interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoError?: string | null; dodo?: DodoTotals | null }
 export interface RevenueStats {
   paid: number; total: number
   mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number
@@ -88,7 +93,12 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
   const inPrev = withDay.filter((c) => c.day >= prevFrom && c.day <= prevTo)
 
   const sum = (xs: { usd: number }[]) => xs.reduce((a, c) => a + c.usd, 0)
+  const sumBy = (xs: Charge[], k: "grossUSD" | "taxUSD" | "feeUSD" | "discountUSD") => xs.reduce((a, c) => a + (c[k] ?? 0), 0)
   const totalAll = sum(charges)
+  const grossAll = sumBy(charges, "grossUSD")
+  const deductionsAll = sumBy(charges, "taxUSD") + sumBy(charges, "feeUSD")
+    const dodo = data?.dodo ?? null
+  const codes = Object.entries(inRangeCodes(charges)).sort((a, b) => b[1].n - a[1].n)
   const rangeTotal = sum(inRange)
   const prevTotal = sum(inPrev)
   const before = sum(withDay.filter((c) => c.day < from))
@@ -152,9 +162,9 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
       </div>
 
       <KpiGrid>
-        <StatCard label="Total collected" value={isLoading ? "—" : usd(totalAll)} icon={Wallet}
-          footnote={`${charges.length.toLocaleString()} payments since ${bucketLabel(firstDay, "day")}${hasEstimates ? " · incl. est. Play renewals" : ""}`} />
-        <StatCard label={`Collected · ${rangeLabel}`} value={isLoading ? "—" : usd(rangeTotal)} icon={DollarSign}
+        <StatCard label="Total received (net)" value={isLoading ? "—" : usd(totalAll)} icon={Wallet}
+          footnote={`Customers paid ${usd(grossAll)} · −${usd(deductionsAll)} tax & fees · ${charges.length} payments since ${bucketLabel(firstDay, "day")}`} />
+        <StatCard label={`Received · ${rangeLabel}`} value={isLoading ? "—" : usd(rangeTotal)} icon={DollarSign}
           delta={change === null ? undefined : `${change >= 0 ? "+" : ""}${change.toFixed(0)}%`} deltaTone={change === null ? "neutral" : change >= 0 ? "positive" : "negative"}
           footnote={`vs ${usd(prevTotal)} the ${spanDays} days before`} />
         <StatCard label="Combined MRR" value={usd(mrr)} icon={Repeat}
@@ -167,14 +177,34 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
         <MiniStat label="Paying subscribers" value={paid.toLocaleString()} hint={`${stats?.webPaying ?? 0} on website`} />
         <MiniStat label="New subscriptions" value={newSubs.toLocaleString()} hint={rangeLabel} />
         <MiniStat label="Renewals" value={renewals.toLocaleString()} hint={rangeLabel} />
-        <MiniStat label="Avg payment" value={usd(inRange.length ? rangeTotal / inRange.length : 0)} hint={`${inRange.length} payments`} />
+        <MiniStat label="Avg net payment" value={usd(inRange.length ? rangeTotal / inRange.length : 0)} hint={`${inRange.length} payments`} />
         <MiniStat label="Net margin (est.)" value={usd(netMargin)} dot={netMargin >= 0 ? "bg-success" : "bg-destructive"} hint="MRR after fees, infra, runs" />
       </div>
 
+      {!isLoading && data && !data.dodoConnected && (
+        <div className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-[13px]">
+          <span className="font-medium">Website amounts are approximate.</span>{" "}
+          <span className="text-muted-foreground">
+            {data.dodoError ? `Dodo API error: ${data.dodoError}. ` : ""}They come from webhooks, before discounts, tax and Dodo fees. Add <code className="rounded bg-muted px-1">DODO_PAYMENTS_API_KEY</code> to this dashboard&apos;s Vercel env to show exactly what you receive.
+          </span>
+        </div>
+      )}
+
+      {dodo && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+          <MiniStat label="Dodo · customers paid" value={usd(dodo.grossUSD)} hint="incl. tax, after discounts" />
+          <MiniStat label="Discounts given" value={usd(dodo.discountUSD)} dot="bg-warning" hint={codes.length ? codes.slice(0, 3).map(([c, v]) => `${c}×${v.n}`).join(" · ") : "no codes used"} />
+          <MiniStat label="Tax (Dodo collects)" value={usd(dodo.taxUSD)} dot="bg-destructive" hint="remitted by Dodo" />
+          <MiniStat label="Dodo fees" value={usd(dodo.feeUSD)} dot="bg-destructive" hint={`${dodo.grossUSD > 0 ? ((dodo.feeUSD / dodo.grossUSD) * 100).toFixed(1) : 0}% of paid`} />
+          <MiniStat label="You receive (net)" value={usd(dodo.netUSD)} dot="bg-success" hint="paid − tax − fees" />
+          <MiniStat label="Paid out · in balance" value={`${usd(dodo.paidOutUSD, 0)} · ${usd(dodo.balanceUSD, 0)}`} hint={`${dodo.payouts.length} payout${dodo.payouts.length === 1 ? "" : "s"} · $${dodo.payoutFeesUSD.toFixed(0)} payout fees`} />
+        </div>
+      )}
+
       <Panel>
         <PanelHeader
-          title={mode === "period" ? "Revenue collected" : "Cumulative revenue"}
-          description={mode === "period" ? `Per ${grain}, by source · USD · IST days` : "Running total of everything collected · USD"}
+          title={mode === "period" ? "Revenue received (net)" : "Cumulative revenue"}
+          description={mode === "period" ? `What you keep per ${grain}, by source · USD · IST days` : "Running total of what you've received · USD"}
           actions={<Segmented value={mode} onChange={setMode} options={[{ value: "period", label: "Per period" }, { value: "cumulative", label: "Cumulative" }]} />}
         />
         {mode === "period" && (
@@ -277,8 +307,10 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
                   <th className="eyebrow hidden px-4 py-2.5 text-left sm:table-cell">Source</th>
                   <th className="eyebrow hidden px-4 py-2.5 text-left md:table-cell">Plan</th>
                   <th className="eyebrow hidden px-4 py-2.5 text-left md:table-cell">Type</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-right lg:table-cell">Charged</th>
-                  <th className="eyebrow px-5 py-2.5 text-right">USD</th>
+                  <th className="eyebrow hidden px-4 py-2.5 text-right lg:table-cell">Paid</th>
+                  <th className="eyebrow hidden px-4 py-2.5 text-left lg:table-cell">Discount</th>
+                  <th className="eyebrow hidden px-4 py-2.5 text-right sm:table-cell">Tax + fees</th>
+                  <th className="eyebrow px-5 py-2.5 text-right">You get</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -303,6 +335,10 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
                       {c.estimated && <span className="ml-1 rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning">Est.</span>}
                     </td>
                     <td className="num hidden px-4 py-2.5 text-right text-xs text-muted-foreground lg:table-cell">{fmtMoney(c.amount, c.currency)}</td>
+                    <td className="hidden px-4 py-2.5 text-xs lg:table-cell">
+                      {c.discountCode ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning">{c.discountCode}{c.discountUSD > 0 ? ` −${usd(c.discountUSD)}` : ""}</span> : <span className="text-muted-foreground">—</span>}
+                    </td>
+                    <td className="num hidden px-4 py-2.5 text-right text-xs text-muted-foreground sm:table-cell">{c.taxUSD + c.feeUSD > 0 ? `−${usd(c.taxUSD + c.feeUSD)}` : "—"}{!c.exact && c.feeUSD > 0 ? "*" : ""}</td>
                     <td className="num px-5 py-2.5 text-right text-[13px] font-medium">{usd(c.usd)}</td>
                   </tr>
                 ))}
@@ -317,10 +353,17 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
           )}
         </Panel>
         <p className="text-[11px] text-muted-foreground">
-          Website amounts are Dodo pre-tax charges in the buyer&apos;s currency; app amounts come from completed purchases. Non-USD converts at fixed reference rates (₹{data?.inrPerUsd ?? 88} = $1).
+          {data?.dodoConnected ? "Website amounts are exact, from Dodo's ledger (paid, discount, tax, fee, net). " : "Website amounts are webhook prices before discounts, tax and fees. "}
+          App amounts come from completed purchases; Google Play keeps 15% (* estimated). Non-USD app prices convert at ₹{data?.inrPerUsd ?? 88} = $1.
           {hasEstimates && " Google Play renewals have no payment record and are estimated at list price."}
         </p>
       </Section>
     </>
   )
+}
+
+function inRangeCodes(charges: Charge[]) {
+  const out: Record<string, { n: number; usd: number }> = {}
+  for (const c of charges) if (c.discountCode) { out[c.discountCode] ??= { n: 0, usd: 0 }; out[c.discountCode].n++; out[c.discountCode].usd += c.discountUSD }
+  return out
 }

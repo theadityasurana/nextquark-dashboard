@@ -14,6 +14,7 @@
 // dashboard total, not for accounting. Update them now and then.
 
 import { PLAN_BY_ID, planOf, periodOf, regionOf, type PlanId } from "@/lib/plans"
+import { dodoConfigured, loadDodoSummary, type DodoSummary } from "@/lib/dodo"
 
 export const USD_PER: Record<string, number> = {
   USD: 1, INR: 1 / 88, GBP: 1.33, EUR: 1.16, CAD: 0.72, AUD: 0.66, SGD: 0.77, AED: 0.272,
@@ -33,10 +34,25 @@ export interface Charge {
   source: ChargeSource
   plan: PlanId | null
   kind: "new" | "renewal"
-  amount: number             // original currency, major units
+  amount: number             // what the customer paid, original currency, major units
   currency: string
-  usd: number
-  estimated: boolean
+  usd: number                // what WE keep, in USD (after discount, tax and fees)
+  grossUSD: number           // what the customer paid, in USD
+  taxUSD: number
+  feeUSD: number             // payment processor / store fee
+  discountUSD: number
+  discountCode: string | null
+  exact: boolean             // amounts straight from the processor (else derived)
+  estimated: boolean         // the charge itself is inferred (Play renewals)
+  customerEmail?: string | null
+  customerName?: string | null
+}
+
+// Store fees we can't read per payment: Google Play keeps 15% of a subscription.
+const PLAY_FEE = 0.15
+
+function withSplit(c: Omit<Charge, "usd" | "grossUSD" | "taxUSD" | "feeUSD" | "discountUSD" | "discountCode" | "exact">, gross: number, fee: number): Charge {
+  return { ...c, grossUSD: gross, taxUSD: 0, feeUSD: fee, discountUSD: 0, discountCode: null, usd: gross - fee, exact: false }
 }
 
 type Db = { from: (t: string) => any }
@@ -99,16 +115,16 @@ export async function loadDodo(db: Db): Promise<{ charges: Charge[]; subs: Map<s
     if (e.event_type !== "subscription.renewed") continue
     const isTrial = String(d.payment_frequency_interval).toLowerCase() === "day"
     const rawPlan = isTrial ? "trial" : planOf({ subscription_plan: planByUser.get(e.user_id ?? "") ?? null, subscription_type: "premium" })
-    charges.push({
+    charges.push(withSplit({
       id: e.webhook_id,
       at: e.received_at,
       userId: e.user_id,
       source: "web",
       plan: (rawPlan as PlanId) ?? null,
       kind: seen.has(subId) ? "renewal" : "new",
-      amount, currency, usd,
+      amount, currency,
       estimated: false,
-    })
+    }, usd, 0))
     seen.add(subId)
   }
   return { charges, subs }
@@ -123,16 +139,18 @@ export async function loadAppPayments(db: Db, playUsers: Set<string>): Promise<C
   return rows.map((r) => {
     const currency = r.pricing_region === "IN" ? "INR" : "USD"
     const amount = Number(r.amount) || 0
-    const c: Charge = {
+    const play = playUsers.has(r.user_id)
+    const gross = toUSD(amount, currency)
+    const c: Charge = withSplit({
       id: `app_${r.id}`,
       at: r.created_at,
       userId: r.user_id,
-      source: playUsers.has(r.user_id) ? "play" : "razorpay",
+      source: play ? "play" : "razorpay",
       plan: planOf({ subscription_plan: r.subscription_plan, subscription_type: "premium" }),
       kind: seen.has(r.user_id) ? "renewal" : "new",
-      amount, currency, usd: toUSD(amount, currency),
+      amount, currency,
       estimated: false,
-    }
+    }, gross, play ? gross * PLAY_FEE : 0)
     seen.add(r.user_id)
     return c
   })
@@ -170,27 +188,57 @@ export function playEstimates(rows: any[], recorded: Charge[], now = new Date())
       at.setUTCMonth(at.getUTCMonth() + i * stepMonths)
       if (at.getTime() > end) break
       if ((byUser.get(r.id) ?? []).some((t) => Math.abs(t - at.getTime()) < MATCH_WINDOW_MS)) continue
-      out.push({
+      const gross = toUSD(price, currency)
+      out.push(withSplit({
         id: `play_${r.id}_${i}`,
         at: at.toISOString(),
         userId: r.id,
         source: "play",
         plan,
         kind: i === 0 && !byUser.has(r.id) ? "new" : "renewal",
-        amount: price, currency, usd: toUSD(price, currency),
+        amount: price, currency,
         estimated: true,
-      })
+      }, gross, gross * PLAY_FEE))
     }
   }
   return out
 }
 
-/** Every charge we know of, oldest first. */
-export async function loadLedger(db: Db): Promise<{ charges: Charge[]; dodoSubs: Map<string, DodoSub> }> {
+/** Website charges straight from Dodo: real discount, tax, fee and net per payment. */
+async function dodoCharges(db: Db, dodo: DodoSummary): Promise<Charge[]> {
+  const { data } = await db.from("web_subscriptions").select("user_id, plan, dodo_subscription_id")
+  const bySub = new Map(((data ?? []) as { user_id: string; plan: string | null; dodo_subscription_id: string | null }[])
+    .filter((w) => w.dodo_subscription_id).map((w) => [w.dodo_subscription_id!, w]))
+  const seen = new Set<string>()
+  return dodo.payments.map((p) => {
+    const w = p.subscriptionId ? bySub.get(p.subscriptionId) : undefined
+    const key = p.subscriptionId ?? p.id
+    const kind: Charge["kind"] = p.chargeType === "renewal" || seen.has(key) ? "renewal" : "new"
+    seen.add(key)
+    return {
+      id: p.id, at: p.at, userId: w?.user_id ?? null, source: "web" as const,
+      plan: planOf({ subscription_plan: w?.plan ?? null, subscription_type: "premium" }),
+      kind, amount: p.total, currency: p.currency,
+      usd: p.netUSD, grossUSD: p.grossUSD, taxUSD: p.taxUSD, feeUSD: p.feeUSD,
+      discountUSD: p.discountUSD, discountCode: p.discountCode,
+      exact: true, estimated: false,
+      customerEmail: p.email, customerName: p.name,
+    }
+  })
+}
+
+/** Every charge we know of, oldest first. Website amounts come from Dodo when a key is set. */
+export async function loadLedger(db: Db): Promise<{ charges: Charge[]; dodoSubs: Map<string, DodoSub>; dodo: DodoSummary | null; dodoError: string | null }> {
   const playRows = await loadPlayProfiles(db)
   const playUsers = new Set<string>(playRows.map((r) => r.id))
-  const [dodo, app] = await Promise.all([loadDodo(db), loadAppPayments(db, playUsers)])
-  const charges = [...dodo.charges, ...app, ...playEstimates(playRows, app)]
+  let dodo: DodoSummary | null = null, dodoError: string | null = null
+  const [hooks, app] = await Promise.all([
+    loadDodo(db),
+    loadAppPayments(db, playUsers),
+    dodoConfigured() ? loadDodoSummary().then((d) => { dodo = d }, (e) => { dodoError = e instanceof Error ? e.message : String(e) }) : null,
+  ])
+  const web = dodo ? await dodoCharges(db, dodo) : hooks.charges
+  const charges = [...web, ...app, ...playEstimates(playRows, app)]
   charges.sort((a, b) => a.at.localeCompare(b.at))
-  return { charges, dodoSubs: dodo.subs }
+  return { charges, dodoSubs: hooks.subs, dodo, dodoError }
 }
