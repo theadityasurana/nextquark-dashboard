@@ -22,15 +22,13 @@ const inFlight = new Map<string, Promise<unknown>>()
 
 type Handler = () => Promise<Response>
 
-const hasErrorBody = (body: unknown) => !!(body && typeof body === "object" && "error" in body && (body as { error: unknown }).error)
-
 function runLoad(key: string, handler: Handler): Promise<unknown> {
   const running = inFlight.get(key)
   if (running) return running
   const load = (async () => {
     const res = await handler()
     const body = await res.clone().json().catch(() => undefined)
-    if (!res.ok || body === undefined || hasErrorBody(body)) throw new RouteFailure(res, body)
+    if (!res.ok || body === undefined) throw new RouteFailure(res, body)
     entries.set(key, { body, storedAt: Date.now() })
     return body
   })().finally(() => inFlight.delete(key))
