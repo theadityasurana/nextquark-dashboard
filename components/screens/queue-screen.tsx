@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { stepLabel } from "@/lib/run-timeline"
 import { runCost, runSeconds, formatCost, KERNEL_RATES } from "@/lib/run-cost"
 import { useUIPreferences } from "@/hooks/use-ui-preferences"
+import { QUEUE_ATS } from "@/lib/queue-ats"
 import { PortalHealthStrip } from "@/components/portal-health-strip"
 import { PerformanceDialog } from "@/components/performance-dialog"
 import { PageHeader, Panel, PanelHeader, MiniStat, Toolbar, SearchField, TableHead, EmptyState, Pagination, Avatar, TableSkeleton } from "@/components/ui/dashboard"
@@ -43,6 +44,7 @@ import {
   Search, Eye, Trash2, Loader, KeyRound, ShieldAlert, ExternalLink,
   Receipt, XCircle, CircleSlash, TriangleAlert, Info, Crown, Play,
   BarChart3, Timer, RotateCcw, PauseCircle, PlayCircle,
+  GraduationCap,
 } from "lucide-react"
 
 const ATS_PATTERNS: { name: string; pattern: RegExp }[] = [
@@ -81,6 +83,7 @@ function InfoTip({ text }: { text: string }) {
 export function QueueScreen() {
   const [selectedApp, setSelectedApp] = useState<LiveApplicationQueue | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [atsFilter, setAtsFilter] = useState("")
   const [activeTab, setActiveTab] = useState("all")
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [confirmDeleteAllPending, setConfirmDeleteAllPending] = useState(false)
@@ -211,6 +214,7 @@ export function QueueScreen() {
   const queueKey = `/api/live-queue?page=${queuePage}&limit=${QUEUE_PER_PAGE}&tab=${activeTab}` +
     (debouncedSearch ? `&q=${encodeURIComponent(debouncedSearch)}` : "") +
     (selectedCandidateFilter ? `&user=${selectedCandidateFilter}` : "") +
+    (atsFilter ? `&ats=${atsFilter}` : "") +
     (premiumOnly ? "&premiumOnly=1" : "")
   const { data: queueResp, isLoading: queueLoading, isValidating: queueValidating, mutate: mutateQueue } = useSWR<QueueResponse>(queueKey, queueFetcher, {
     keepPreviousData: true,
@@ -268,6 +272,22 @@ export function QueueScreen() {
       refreshQueue()
     } catch (err) { console.error('Failed to hold premium pending:', err) }
     finally { setHoldingPremiumPending(false) }
+  }
+
+  const [confirmKillKernel, setConfirmKillKernel] = useState(false)
+  const [killingKernel, setKillingKernel] = useState(false)
+  const [killKernelResult, setKillKernelResult] = useState<string | null>(null)
+  const handleKillKernelSessions = async () => {
+    setKillingKernel(true)
+    setKillKernelResult(null)
+    try {
+      const res = await fetch('/api/live-queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ killKernelSessions: true }) })
+      const data = await res.json()
+      if (!res.ok) setKillKernelResult(`Failed: ${data.error || res.status}`)
+      else setKillKernelResult(data.found === 0 ? 'No active Kernel sessions' : `Killed ${data.killed} of ${data.found} Kernel sessions${data.failed?.length ? ` · ${data.failed.length} failed` : ''}`)
+      refreshQueue()
+    } catch (err) { setKillKernelResult(`Failed: ${(err as Error).message}`) }
+    finally { setKillingKernel(false); setConfirmKillKernel(false) }
   }
 
   const [completingFreePending, setCompletingFreePending] = useState(false)
@@ -338,6 +358,7 @@ export function QueueScreen() {
     { value: 'awaiting_captcha', label: 'CAPTCHA', count: n('awaiting_captcha') },
     { value: 'blocked', label: 'Blocked', count: n('blocked') },
     { value: 'on_hold', label: 'On hold', count: n('on_hold') },
+    { value: 'learning', label: 'Learning', count: n('learning') },
   ]
   const selectTab = (v: string) => { setActiveTab(v); setQueuePage(1); setSelectedCandidateFilter("") }
 
@@ -375,6 +396,11 @@ export function QueueScreen() {
                 Hold premium pending
               </Button>
             )}
+            {killKernelResult && <span className="self-center text-xs text-muted-foreground">{killKernelResult}</span>}
+            <Button variant="outline" size="sm" className="gap-1.5 text-destructive" disabled={killingKernel} onClick={() => setConfirmKillKernel(true)}>
+              {killingKernel ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <PauseCircle className="h-3.5 w-3.5" />}
+              Kill Kernel sessions
+            </Button>
 
           </>
         }
@@ -507,6 +533,16 @@ export function QueueScreen() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={atsFilter || "__all__"} onValueChange={(v) => { setAtsFilter(v === "__all__" ? "" : v); setQueuePage(1) }}>
+            <SelectTrigger size="sm" className="h-9 w-full text-xs sm:w-44">
+              <SelectValue placeholder="All ATS" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__" className="text-xs">All ATS</SelectItem>
+              {QUEUE_ATS.map(a => <SelectItem key={a.id} value={a.id} className="text-xs">{a.label}</SelectItem>)}
+              <SelectItem value="other" className="text-xs">Other</SelectItem>
+            </SelectContent>
+          </Select>
           <span className="text-xs text-muted-foreground tabular-nums sm:ml-auto">{totalFilteredApps.toLocaleString()} results</span>
         </Toolbar>
 
@@ -589,6 +625,18 @@ export function QueueScreen() {
                   >
                     {app.on_hold ? <><PlayCircle className="h-3.5 w-3.5" />Release</> : <><PauseCircle className="h-3.5 w-3.5" />Hold</>}
                   </Button>
+                  {/* Learning: marked Completed in Supabase and kept in the Learning tab. */}
+                  <Button
+                    variant="ghost" size="sm" className={`h-7 gap-1 px-2 text-[11px] ${app.learning ? 'text-primary' : ''}`}
+                    title={app.learning ? "Remove from Learning" : "Add to Learning (marks it Completed)"}
+                    onClick={async (e) => {
+                      e.stopPropagation()
+                      await fetch('/api/live-queue', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: app.id, learning: !app.learning }) })
+                      refreshQueue()
+                    }}
+                  >
+                    <GraduationCap className="h-3.5 w-3.5" />{app.learning ? 'Unlearn' : 'Learn'}
+                  </Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={(e) => { e.stopPropagation(); setDeleteId(app.id) }} aria-label="Delete">
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -642,6 +690,18 @@ export function QueueScreen() {
 
       <PerformanceDialog open={performanceOpen} onOpenChange={setPerformanceOpen} />
 
+      {/* Kill all Kernel sessions confirmation */}
+      <AlertDialog open={confirmKillKernel} onOpenChange={setConfirmKillKernel}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Kill all Kernel sessions</AlertDialogTitle>
+          <AlertDialogDescription>This deletes every active browser session on Kernel right now. Applications that are mid-run will lose their browser and fail. Pending applications are not touched and may start new sessions.</AlertDialogDescription>
+          <div className="flex gap-3 justify-end">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleKillKernelSessions} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Kill all</AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Delete all pending confirmation */}
       <AlertDialog open={confirmDeleteAllPending} onOpenChange={setConfirmDeleteAllPending}>
         <AlertDialogContent>
@@ -690,6 +750,10 @@ export function QueueScreen() {
               isStreaming={streamingApps.has(selectedApp.id)}
               recordingUrl={null}
               canStart={liveCount < maxConcurrent && !streamingApps.has(selectedApp.id)}
+              onLearningChange={(id, learning) => {
+                setSelectedApp(prev => prev?.id === id ? { ...prev, learning, status: learning ? 'completed' : prev.status } : prev)
+                refreshQueue()
+              }}
               onStatusChange={(id, status) => {
                 setApplications(prev => prev.map(a => a.id === id ? { ...a, status } : a))
                 setSelectedApp(prev => prev?.id === id ? { ...prev, status } : prev)

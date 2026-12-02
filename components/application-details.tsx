@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   User as UserIcon, Heart, Shield, ExternalLink, FileText,
   Globe, Briefcase, GraduationCap, Award, DollarSign, MapPin, Clock, Terminal, RotateCcw,
-  Activity, ShieldCheck, MessagesSquare, Loader
+  Activity, ShieldCheck, MessagesSquare, Loader, MonitorPlay
 } from "lucide-react"
 
 /**
@@ -37,6 +37,7 @@ interface ApplicationDetailsProps {
   /** False when all 3 concurrent slots are taken — disables Start with a clear reason */
   canStart?: boolean
   onStatusChange?: (id: string, status: LiveApplicationQueue['status']) => void
+  onLearningChange?: (id: string, learning: boolean) => void
 }
 
 export function ApplicationDetails({ 
@@ -47,6 +48,7 @@ export function ApplicationDetails({
   recordingUrl = null,
   canStart = true,
   onStatusChange,
+  onLearningChange,
 }: ApplicationDetailsProps) {
   const fullName = `${application.first_name} ${application.last_name}`
   const { logs } = useLogs()
@@ -58,6 +60,33 @@ export function ApplicationDetails({
     resume_download_url?: string | null
   }) | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
+  const [liveViewMsg, setLiveViewMsg] = useState<string | null>(null)
+  const [savingLearning, setSavingLearning] = useState(false)
+
+  // The live view link (Kernel's browser_live_view_url) is written to the row
+  // when a session starts, often after this panel opened, so read it fresh.
+  const openLiveView = async () => {
+    setLiveViewMsg(null)
+    const win = window.open("", "_blank")
+    try {
+      let url = application.live_url
+      const res = await fetch(`/api/live-queue/${application.id}`, { cache: "no-store" })
+      if (res.ok) url = (await res.json())?.live_url || url
+      if (url) { if (win) win.location.href = url; else window.open(url, "_blank") }
+      else { win?.close(); setLiveViewMsg("No live session yet. It appears once a Kernel browser starts for this application.") }
+    } catch {
+      win?.close(); setLiveViewMsg("Couldn't load the live view link.")
+    }
+  }
+
+  const toggleLearning = async () => {
+    setSavingLearning(true)
+    try {
+      const next = !application.learning
+      const res = await fetch("/api/live-queue", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: application.id, learning: next }) })
+      if (res.ok) onLearningChange?.(application.id, next)
+    } finally { setSavingLearning(false) }
+  }
 
   // Drop the cached profile when a different application is opened.
   useEffect(() => { setFullProfile(null) }, [application.id])
@@ -164,6 +193,13 @@ export function ApplicationDetails({
           >
             {isStreaming ? 'Running…' : !canStart ? 'Slots full (3/3)' : 'Start Application'}
           </Button>
+          <Button size="sm" variant="outline" className="text-xs gap-1.5" onClick={openLiveView}>
+            <MonitorPlay className="h-3 w-3" /> Open live view
+          </Button>
+          <Button size="sm" variant={application.learning ? "secondary" : "outline"} className="text-xs gap-1.5" disabled={savingLearning} onClick={toggleLearning}>
+            {savingLearning ? <Loader className="h-3 w-3 animate-spin" /> : <GraduationCap className="h-3 w-3" />}
+            {application.learning ? "In Learning · remove" : "Add to Learning"}
+          </Button>
           {application.attempt_count > 0 && (
             <Badge variant="outline" className="text-[10px] gap-1">
               <RotateCcw className="h-2.5 w-2.5" />
@@ -171,6 +207,8 @@ export function ApplicationDetails({
             </Badge>
           )}
         </div>
+
+        {liveViewMsg && <p className="mt-2 text-[11px] text-muted-foreground">{liveViewMsg}</p>}
 
         {/* Tabs — Run first, because that's what the panel is usually opened for. */}
         <div className="flex items-center gap-1 mt-4 -mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-transparent overflow-x-auto" role="tablist">

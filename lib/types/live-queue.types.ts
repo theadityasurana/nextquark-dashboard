@@ -90,6 +90,8 @@ export interface LiveApplicationQueue {
   max_attempts: number
   /** Parked: the person sees Completed, it never runs (see on-hold migration). */
   on_hold?: boolean
+  learning?: boolean
+  learning_at?: string | null
   on_hold_at?: string | null
   last_error?: string | null
   

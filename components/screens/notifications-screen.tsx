@@ -13,15 +13,6 @@ import { toast } from "sonner"
 import { PageHeader } from "@/components/ui/dashboard"
 import { istString, istTimeString } from "@/lib/ist"
 
-const SUPABASE_URL = "https://widujxpahzlpegzjjpqp.supabase.co"
-const SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpZHVqeHBhaHpscGVnempqcHFwIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MTc1MjY2MiwiZXhwIjoyMDg3MzI4NjYyfQ.6KGHcAofT7nFX03JII8yLiEagZfOXWY_0YbEepEf55M"
-const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpZHVqeHBhaHpscGVnempqcHFwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE3NTI2NjIsImV4cCI6MjA4NzMyODY2Mn0.OyjX0Qg4UlDPfTmCwhdK3JuE30698f6A-a01LunhDtM"
-
-const SUPABASE_HEADERS = {
-  apikey: ANON_KEY,
-  Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-}
-
 const TEMPLATES: { category: string; items: { title: string; body: string; screen?: string }[] }[] = [
   {
     category: "Job Alerts",
@@ -223,23 +214,16 @@ export function NotificationsScreen() {
   const userLookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    fetch(`${SUPABASE_URL}/rest/v1/user_push_tokens?select=count`, { headers: SUPABASE_HEADERS })
-      .then((r) => r.json())
-      .then((d) => setTokenCount(Number(d?.[0]?.count ?? 0)))
-      .catch(() => {})
-
     fetchRecentNotifs()
   }, [])
 
   async function fetchRecentNotifs() {
     setRecentLoading(true)
     try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/notifications?select=*&order=created_at.desc&limit=10`,
-        { headers: SUPABASE_HEADERS }
-      )
+      const res = await fetch("/api/app-push", { cache: "no-store" })
       const data = await res.json()
-      setRecentNotifs(Array.isArray(data) ? data : [])
+      setRecentNotifs(Array.isArray(data?.recent) ? data.recent : [])
+      if (typeof data?.tokenCount === "number") setTokenCount(data.tokenCount)
     } catch {
       setRecentNotifs([])
     }
@@ -274,10 +258,7 @@ export function NotificationsScreen() {
     userLookupTimer.current = setTimeout(async () => {
       setTargetUserLoading(true)
       try {
-        const res = await fetch(
-          `${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email&full_name=ilike.*${encodeURIComponent(val.trim())}*&limit=8`,
-          { headers: SUPABASE_HEADERS }
-        )
+        const res = await fetch(`/api/app-push?q=${encodeURIComponent(val.trim())}`)
         const data = await res.json()
         setUserSearchResults(Array.isArray(data) ? data : [])
       } catch {
@@ -317,17 +298,14 @@ export function NotificationsScreen() {
       targetUserId: audience === "specific" && targetUserId.trim() ? targetUserId.trim() : null,
       data: resolvedScreen ? { screen: resolvedScreen } : undefined,
     }
-    log("info", `Sending to: ${SUPABASE_URL}/functions/v1/send-notification`)
+    log("info", `Sending via /api/app-push → send-notification`)
     log("info", `Payload: ${JSON.stringify(payload)}`)
     log("info", `Audience: ${audience === "specific" ? `specific user — ${targetUserId}` : "broadcast (all users)"}`)
 
     try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/send-notification`, {
+      const res = await fetch("/api/app-push", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       })
 
