@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { StatusBadge } from "@/components/status-badge"
 import { ApplicationDetails } from "@/components/application-details"
@@ -45,6 +47,7 @@ import {
   Receipt, XCircle, CircleSlash, TriangleAlert, Info, Crown, Play,
   BarChart3, Timer, RotateCcw, PauseCircle, PlayCircle,
   GraduationCap,
+  ChevronDown,
 } from "lucide-react"
 
 const ATS_PATTERNS: { name: string; pattern: RegExp }[] = [
@@ -97,6 +100,22 @@ export function QueueScreen() {
   const premiumOnly = prefs.premiumOnly
   const maxConcurrent = prefs.maxConcurrent ?? 5
   const setAutoStart = (val: boolean) => setPrefs({ autoStart: val })
+  // Which ATSs auto start: null = all. Hosts are derived here so the SQL
+  // (claim_applications) can match job URLs without knowing the ATS list.
+  const autoStartAts: string[] | null = Array.isArray(prefs.autoStartAts) ? prefs.autoStartAts : null
+  const setAutoStartAts = (ids: string[] | null) => {
+    const allIds = [...QUEUE_ATS.map(a => a.id), "other"]
+    const list = ids && allIds.every(id => ids.includes(id)) ? null : ids
+    setPrefs({
+      autoStartAts: list,
+      autoStartHosts: list ? QUEUE_ATS.filter(a => list.includes(a.id)).flatMap(a => a.hosts) : [],
+      autoStartOther: list ? list.includes("other") : true,
+      autoStartAllHosts: QUEUE_ATS.flatMap(a => a.hosts),
+    })
+  }
+  const autoStartAtsLabel = autoStartAts === null ? "All ATS"
+    : autoStartAts.length === 0 ? "No ATS (nothing auto-starts)"
+    : autoStartAts.map(id => QUEUE_ATS.find(a => a.id === id)?.label ?? (id === "other" ? "Other" : id)).join(", ")
   const setPremiumOnly = (val: boolean) => setPrefs({ premiumOnly: val })
   const autoCompleteFree = prefs.autoCompleteFree
   const setAutoCompleteFree = (val: boolean) => setPrefs({ autoCompleteFree: val })
@@ -422,7 +441,7 @@ export function QueueScreen() {
             (autoStart || premiumOnly) ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
                 {autoStart && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
-                {autoStart && premiumOnly ? "Auto · premium only" : autoStart ? "Auto-starting all" : "Premium filter on"}
+                {autoStart && premiumOnly ? "Auto · premium only" : autoStart ? (autoStartAts === null ? "Auto-starting all" : `Auto · ${autoStartAts.length} ATS`) : "Premium filter on"}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">Manual</span>
@@ -436,6 +455,47 @@ export function QueueScreen() {
               <p className="mt-1 text-xs text-muted-foreground">
                 {autoStart ? (waitingForSlot > 0 ? `${waitingForSlot} waiting for a free slot` : "Worker starts new applications automatically") : "Applications wait until started manually"}
               </p>
+              {/* Not a click on the label: choosing ATSs must not flip the switch. */}
+              <div className="mt-2" onClick={(e) => e.preventDefault()}>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-7 max-w-full gap-1 px-2 text-[11px] font-normal" title="Which ATSs auto start; the rest wait for a manual Start">
+                      <span className="text-muted-foreground">ATS:</span>
+                      <span className="truncate">{autoStartAtsLabel}</span>
+                      <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64 p-2">
+                    <p className="px-1 pb-2 text-[11px] text-muted-foreground">Auto start only these ATSs. Unticked ones stay Pending until you start them.</p>
+                    <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1.5 text-xs font-medium hover:bg-accent">
+                      <Checkbox checked={autoStartAts === null} onCheckedChange={(v) => setAutoStartAts(v ? null : [])} />
+                      All ATS
+                    </label>
+                    <div className="my-1 h-px bg-border" />
+                    <div className="max-h-64 overflow-y-auto">
+                      {[...QUEUE_ATS.map(a => ({ id: a.id, label: a.label })), { id: "other", label: "Other / unknown" }].map(a => {
+                        const on = autoStartAts === null || autoStartAts.includes(a.id)
+                        return (
+                          <label key={a.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-accent">
+                            <Checkbox
+                              checked={on}
+                              onCheckedChange={(v) => {
+                                const current = autoStartAts ?? [...QUEUE_ATS.map(x => x.id), "other"]
+                                setAutoStartAts(v ? [...new Set([...current, a.id])] : current.filter(id => id !== a.id))
+                              }}
+                            />
+                            {a.label}
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <div className="mt-1 flex gap-1 border-t border-border pt-2">
+                      <Button variant="ghost" size="sm" className="h-6 flex-1 text-[11px]" onClick={() => setAutoStartAts(["ashby"])}>Only Ashby</Button>
+                      <Button variant="ghost" size="sm" className="h-6 flex-1 text-[11px]" onClick={() => setAutoStartAts([])}>Clear</Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
             <Switch checked={autoStart} onCheckedChange={setAutoStart} className="data-[state=checked]:bg-success" />
           </label>

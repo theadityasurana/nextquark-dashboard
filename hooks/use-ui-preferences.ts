@@ -20,6 +20,15 @@ export interface UIPreferences {
   retriesEnabled: boolean
   /** Attempts per application, first try included (1–6). */
   maxAttempts: number
+  /**
+   * Auto start only for these ATS ids (lib/queue-ats.ts, plus "other").
+   * null/absent = every ATS. Read in SQL by claim_applications through the
+   * derived autoStartHosts / autoStartOther / autoStartAllHosts.
+   */
+  autoStartAts?: string[] | null
+  autoStartHosts?: string[]
+  autoStartOther?: boolean
+  autoStartAllHosts?: string[]
   // Overview page
   chartRange: string
   companyRange: string
