@@ -5,6 +5,8 @@ import { dateInIst, hourInIst, startOfTodayIst } from "@/lib/ist"
 import { resolvePlaceSource } from "@/lib/geo-display"
 import { NextResponse } from "next/server"
 
+export const maxDuration = 60
+
 const PAGE = 1000
 const MAX_ROWS = 60000
 const MAX_ROWS_ALL_TIME = 60000
@@ -73,9 +75,28 @@ async function load(request: Request) {
     const since7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
     const todayStart = startOfTodayIst(now)
 
-    const spotsRes = await supabase
-      .from("campaign_spots")
-      .select("campaign, label, latitude, longitude, notes, active")
+    // Pin the window's upper bound so parallel pages don't shift as new visits land.
+    const until = now.toISOString()
+    const base = (select: string) => {
+      let q = supabase.from("download_link_visits").select(select, allTime ? { count: "exact" } : undefined).lte("created_at", until)
+      if (!allTime) q = q.gt("created_at", since30)
+      return q.order("created_at", { ascending: false }).order("id", { ascending: false })
+    }
+
+    // Spots, exact KPI counts and the first page all at once.
+    const firstPage = async () => {
+      for (let i = 0; i < VISIT_SELECTS.length; i++) {
+        const res = await base(VISIT_SELECTS[i]).range(0, PAGE - 1)
+        if (!res.error) return { selectIdx: i, res }
+        if (i === VISIT_SELECTS.length - 1) return { selectIdx: i, res }
+      }
+      throw new Error("unreachable")
+    }
+    const [spotsRes, exactCounts, first] = await Promise.all([
+      supabase.from("campaign_spots").select("campaign, label, latitude, longitude, notes, active"),
+      fetchExactCounts(supabase, since30, since7, todayStart),
+      firstPage(),
+    ])
 
     const spotsError = spotsRes.error?.message ?? null
     const spots = (spotsRes.data ?? []).map((s) => ({
@@ -88,29 +109,25 @@ async function load(request: Request) {
     }))
     const spotByCampaign = new Map(spots.filter((s) => s.active).map((s) => [s.campaign, s]))
 
-    const rows: VisitRow[] = []
-    let from = 0
-    let selectIdx = 0
-    while (from < maxRows) {
-      const to = Math.min(from + PAGE - 1, maxRows - 1)
-      let visits = supabase.from("download_link_visits").select(VISIT_SELECTS[selectIdx])
-      if (!allTime) visits = visits.gt("created_at", since30)
-      const { data, error } = await visits.order("created_at", { ascending: false }).range(from, to)
+    if (first.res.error) return NextResponse.json(emptyPayload(first.res.error.message, spotsError))
+    const select = VISIT_SELECTS[first.selectIdx]
+    const rows: VisitRow[] = [...((first.res.data ?? []) as unknown as VisitRow[])]
 
-      if (error && selectIdx < VISIT_SELECTS.length - 1) {
-        selectIdx++
-        continue
+    // The rest of the pages in parallel (a few at a time), instead of one after another.
+    const expected = Math.min(maxRows, allTime ? (first.res.count ?? rows.length) : exactCounts.d30)
+    if (rows.length === PAGE && expected > PAGE) {
+      const starts: number[] = []
+      for (let from = PAGE; from < expected; from += PAGE) starts.push(from)
+      const CONCURRENCY = 8
+      for (let i = 0; i < starts.length; i += CONCURRENCY) {
+        const batch = await Promise.all(starts.slice(i, i + CONCURRENCY).map((from) => base(select).range(from, Math.min(from + PAGE - 1, maxRows - 1))))
+        for (const r of batch) {
+          if (r.error) throw r.error
+          rows.push(...((r.data ?? []) as unknown as VisitRow[]))
+        }
       }
-      if (error) {
-        return NextResponse.json(emptyPayload(error.message, spotsError))
-      }
-      const batch = (data ?? []) as unknown as VisitRow[]
-      rows.push(...batch)
-      if (batch.length < PAGE) break
-      from += PAGE
     }
 
-    const exactCounts = await fetchExactCounts(supabase, since30, since7, todayStart)
     const kpis = { today: exactCounts.today, d7: exactCounts.d7, d30: exactCounts.d30, total: allTime ? rows.length : exactCounts.d30, gps_pins: 0, ip_pins: 0, gps_geocode: 0, gps_only: 0, ip_place: 0 }
     const pins: DownloadVisitPin[] = []
     const clusterMap = new Map<string, { lat: number; lng: number; scans: number; sample_campaign: string | null }>()
@@ -156,7 +173,7 @@ async function load(request: Request) {
       const countryKey = row.country?.trim() || "—"
       countryMap.set(countryKey, (countryMap.get(countryKey) || 0) + 1)
 
-      if (allTime || recentVisits.length < 100) {
+      if (recentVisits.length < 100) {
         const src = row.location_source === "gps" ? "gps" : "ip"
         const rLat =
           src === "gps" && row.gps_latitude != null ? Number(row.gps_latitude) : row.latitude
@@ -190,7 +207,9 @@ async function load(request: Request) {
       if (src === "gps") kpis.gps_pins++
       else kpis.ip_pins++
 
-      pins.push({
+      // Individual pins are only drawn in the map's "pins" mode, which the page never
+      // opens: keep a small sample instead of shipping every visit (tens of MB).
+      if (pins.length < 500) pins.push({
         id: row.id,
         created_at: row.created_at,
         campaign: row.campaign,
@@ -229,6 +248,7 @@ async function load(request: Request) {
     const clusters = [...clusterMap.values()]
       .filter((c) => c.scans >= 2)
       .sort((a, b) => b.scans - a.scans)
+      .slice(0, 500)
 
     const posters = [...posterMap.entries()]
       .map(([spot, v]) => {
