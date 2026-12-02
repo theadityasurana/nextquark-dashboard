@@ -508,8 +508,8 @@ export function QueueScreen() {
           </label>
           <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[13px] font-medium"><Timer className="h-3.5 w-3.5 text-muted-foreground" />Auto-complete free <InfoTip text="When ON, any free user's application still Pending 120 seconds after it was added is marked Completed (checked every 5 seconds). Nothing is submitted for it. Turn on Premium only too, or Auto Start may pick free apps up before the 120 seconds pass." /></p>
-              <p className="mt-1 text-xs text-muted-foreground">{autoCompleteFree ? "Free pending apps complete after 120s" : "Free apps are processed normally"}</p>
+              <p className="flex items-center gap-1.5 text-[13px] font-medium"><Timer className="h-3.5 w-3.5 text-muted-foreground" />Auto-complete free <InfoTip text="When ON, a free user's application is marked Completed the moment it is added (database trigger), with a once-a-minute sweep for anything left Pending. Nothing is submitted for it." /></p>
+              <p className="mt-1 text-xs text-muted-foreground">{autoCompleteFree ? "Free apps complete instantly" : "Free apps are processed normally"}</p>
             </div>
             <Switch checked={autoCompleteFree} onCheckedChange={setAutoCompleteFree} className="data-[state=checked]:bg-success" />
           </label>
