@@ -41,6 +41,10 @@ const TEMPLATES: { category: string; items: { title: string; body: string; scree
   {
     category: "Premium & Promotions",
     items: [
+      // Real plans (same copy as the website push templates).
+      { title: "Let Iris apply for you, from ₹199", body: "Try Premium for 14 days: 30 applications sent for you while you sleep. Cancel anytime.", screen: "/premium" },
+      { title: "75 applications a month for ₹499", body: "Iris fills and submits the forms for you. Pick a plan and get your evenings back.", screen: "/premium" },
+      { title: "Out of free swipes?", body: "Premium keeps you applying: Iris sends applications for you every day.", screen: "/premium" },
       { title: "Special Offer Just for You", body: "Upgrade to Premium today and get 30% off. Limited time only!", screen: "/premium" },
       { title: "Go Premium — Unlock Everything", body: "Auto-apply, priority matching, and more. Try Premium free for 7 days.", screen: "/premium" },
       { title: "Flash Sale: 50% Off Premium", body: "Today only — upgrade to Premium at half price. Offer ends at midnight!", screen: "/premium" },
@@ -116,8 +120,20 @@ interface RecentNotification {
   target_user_id: string | null
   sent_at: string | null
   created_at: string
+  audience?: string | null
   data: { tokenCount?: number; delivery?: { tokens: number; ok: number; failed: number; errors: Record<string, number>; removedTokens: number } } | null
+  stats?: { targeted: number; accepted: number; failed: number; delivered: number; undelivered: number; pending_receipts: number; opened: number; errors: Record<string, number> } | null
 }
+
+type Audience = "all" | "free" | "premium" | "specific"
+const AUDIENCE_OPTIONS: { value: Audience; label: string; hint: string }[] = [
+  { value: "all", label: "All users", hint: "Every registered device" },
+  { value: "free", label: "Free users", hint: "Everyone without an active paid plan: use this for upgrade nudges" },
+  { value: "premium", label: "Premium users", hint: "Only people on an active paid plan" },
+  { value: "specific", label: "Specific user", hint: "Search and target a single user by name" },
+]
+const AUDIENCE_LABEL: Record<string, string> = { all: "All users", free: "Free users", premium: "Premium", user: "Specific", broadcast: "All users" }
+const pctOf = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "—")
 
 function CharCount({ value, max }: { value: string; max: number }) {
   const remaining = max - value.length
@@ -187,7 +203,8 @@ export function NotificationsScreen() {
   const [title, setTitle] = useState(NOTIFICATION_TYPES[0].title)
   const [body, setBody] = useState(NOTIFICATION_TYPES[0].body)
   const [templatesOpen, setTemplatesOpen] = useState(false)
-  const [audience, setAudience] = useState<"all" | "specific">("all")
+  const [audience, setAudience] = useState<Audience>("all")
+  const [audienceCounts, setAudienceCounts] = useState<{ all: number; free: number; premium: number } | null>(null)
   const [targetUserId, setTargetUserId] = useState("")
   const [targetUserInfo, setTargetUserInfo] = useState<{ id: string; full_name: string; email: string } | null>(null)
   const [userSearchQuery, setUserSearchQuery] = useState("")
@@ -224,6 +241,7 @@ export function NotificationsScreen() {
       const data = await res.json()
       setRecentNotifs(Array.isArray(data?.recent) ? data.recent : [])
       if (typeof data?.tokenCount === "number") setTokenCount(data.tokenCount)
+      if (data?.audiences) setAudienceCounts(data.audiences)
     } catch {
       setRecentNotifs([])
     }
@@ -296,11 +314,12 @@ export function NotificationsScreen() {
       title: title.trim(),
       body: body.trim(),
       targetUserId: audience === "specific" && targetUserId.trim() ? targetUserId.trim() : null,
+      audience: audience === "specific" ? undefined : audience,
       data: resolvedScreen ? { screen: resolvedScreen } : undefined,
     }
     log("info", `Sending via /api/app-push → send-notification`)
     log("info", `Payload: ${JSON.stringify(payload)}`)
-    log("info", `Audience: ${audience === "specific" ? `specific user — ${targetUserId}` : "broadcast (all users)"}`)
+    log("info", `Audience: ${audience === "specific" ? `specific user — ${targetUserId}` : AUDIENCE_LABEL[audience]}`)
 
     try {
       const res = await fetch("/api/app-push", {
@@ -338,7 +357,8 @@ export function NotificationsScreen() {
 
       const devices = result?.tokenCount ?? tokenCount ?? 0
       setSuccessBanner({ devices })
-      toast.success(audience === "specific" ? "Notification sent to user!" : `Broadcast sent to ${devices} devices`)
+      const d = result?.delivery
+      toast.success(audience === "specific" ? "Notification sent to user!" : `Sent to ${devices} devices${d ? `: ${d.ok} accepted, ${d.failed} failed` : ""}`)
       fetchRecentNotifs()
     } catch (e: any) {
       log("error", `Failed: ${e.message}`)
@@ -479,22 +499,21 @@ export function NotificationsScreen() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-col gap-2">
-                <label className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${audience === "all" ? "border-primary bg-primary/5" : "border-border hover:border-border"}`}>
-                  <input type="radio" className="accent-primary" checked={audience === "all"} onChange={() => setAudience("all")} />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">All Users</p>
-                    <p className="text-xs text-muted-foreground">
-                      Broadcast to all {tokenCount !== null ? <span className="font-semibold text-foreground">{tokenCount}</span> : "—"} registered devices
-                    </p>
-                  </div>
-                </label>
-                <label className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${audience === "specific" ? "border-primary bg-primary/5" : "border-border hover:border-border"}`}>
-                  <input type="radio" className="accent-primary" checked={audience === "specific"} onChange={() => setAudience("specific")} />
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">Specific User</p>
-                    <p className="text-xs text-muted-foreground">Search and target a single user by name</p>
-                  </div>
-                </label>
+                {AUDIENCE_OPTIONS.map((o) => {
+                  const n = o.value === "specific" ? null : audienceCounts?.[o.value] ?? (o.value === "all" ? tokenCount : null)
+                  return (
+                    <label key={o.value} className={`flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${audience === o.value ? "border-primary bg-primary/5" : "border-border hover:border-border"}`}>
+                      <input type="radio" className="accent-primary" checked={audience === o.value} onChange={() => setAudience(o.value)} />
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">{o.label}</p>
+                        <p className="text-xs text-muted-foreground">{o.hint}</p>
+                      </div>
+                      {o.value !== "specific" && (
+                        <span className="text-xs tabular-nums text-muted-foreground"><span className="font-semibold text-foreground">{n ?? "—"}</span> devices</span>
+                      )}
+                    </label>
+                  )
+                })}
               </div>
 
               {audience === "specific" && (
@@ -623,7 +642,7 @@ export function NotificationsScreen() {
             {sending ? (
               <><Loader2 className="h-4 w-4 animate-spin" /> Sending...</>
             ) : (
-              <><Bell className="h-4 w-4" /> {scheduleMode === "later" ? "Schedule Notification" : audience === "specific" ? "Send to User" : "Broadcast to All Users"}</>
+              <><Bell className="h-4 w-4" /> {scheduleMode === "later" ? "Schedule Notification" : audience === "specific" ? "Send to User" : `Send to ${AUDIENCE_LABEL[audience]}`}</>
             )}
           </Button>
 
@@ -702,7 +721,7 @@ export function NotificationsScreen() {
               <div className="rounded-lg bg-accent/40 p-3 space-y-1.5">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-muted-foreground">Audience</span>
-                  <span className="font-medium">{audience === "all" ? `All (${tokenCount ?? "…"} devices)` : "Specific User"}</span>
+                  <span className="font-medium">{audience === "specific" ? "Specific User" : `${AUDIENCE_LABEL[audience]} (${(audienceCounts?.[audience] ?? tokenCount) ?? "…"} devices)`}</span>
                 </div>
                 <div className="flex justify-between text-[11px]">
                   <span className="text-muted-foreground">Deep Link</span>
@@ -729,11 +748,15 @@ export function NotificationsScreen() {
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_1fr] gap-4 px-4 py-2.5 border-b border-border text-xs text-muted-foreground font-medium">
+          <div className="hidden md:grid grid-cols-[2fr_0.9fr_1fr_repeat(5,0.7fr)] gap-3 px-4 py-2.5 border-b border-border text-xs text-muted-foreground font-medium">
             <span>Title</span>
             <span>Audience</span>
-            <span>Sent At</span>
-            <span>Devices</span>
+            <span>Sent at</span>
+            <span className="text-right" title="Devices the send went to">Targeted</span>
+            <span className="text-right" title="Expo accepted the message for delivery">Accepted</span>
+            <span className="text-right" title="Apple / Google confirmed they took it (Expo receipt)">Delivered</span>
+            <span className="text-right" title="People who tapped it (app 1.7.8+)">Opened</span>
+            <span className="text-right">Failed</span>
           </div>
           <div className="divide-y divide-border">
             {recentLoading ? (
@@ -746,35 +769,46 @@ export function NotificationsScreen() {
                 <p className="text-sm text-muted-foreground">No notifications sent yet</p>
               </div>
             ) : (
-              recentNotifs.map((n) => (
-                <div key={n.id} className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1fr] gap-1 md:gap-4 px-4 py-3 items-center hover:bg-accent/30 transition-colors">
-                  <div>
-                    <p className="text-sm font-medium truncate">{n.title}</p>
-                    <p className="text-xs text-muted-foreground truncate md:hidden">{n.body}</p>
+              recentNotifs.map((n) => {
+                const st = n.stats && n.stats.targeted > 0 ? n.stats : null
+                const legacy = !st ? n.data?.delivery : null
+                const targeted = st?.targeted ?? legacy?.tokens ?? n.data?.tokenCount ?? null
+                const accepted = st?.accepted ?? legacy?.ok ?? null
+                const failed = st ? st.failed + st.undelivered : legacy?.failed ?? null
+                const errors = st?.errors ?? legacy?.errors ?? {}
+                const errorText = Object.entries(errors).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join("\n")
+                const aud = n.target_user_id ? "user" : (n.audience || "all")
+                return (
+                  <div key={n.id} className="grid grid-cols-2 md:grid-cols-[2fr_0.9fr_1fr_repeat(5,0.7fr)] gap-1 md:gap-3 px-4 py-3 items-center hover:bg-accent/30 transition-colors">
+                    <div className="col-span-2 md:col-span-1 min-w-0">
+                      <p className="text-sm font-medium truncate" title={n.body}>{n.title}</p>
+                      <p className="text-xs text-muted-foreground truncate">{n.body}</p>
+                    </div>
+                    <div>
+                      <Badge variant={aud === "user" ? "outline" : "secondary"} className="text-[10px]">{AUDIENCE_LABEL[aud] ?? aud}</Badge>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {n.sent_at
+                        ? istString(n.sent_at, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }, "en-US")
+                        : <span className="text-amber-500">Pending</span>}
+                    </span>
+                    <span className="text-xs tabular-nums md:text-right">{targeted ?? "—"}<span className="md:hidden text-muted-foreground"> targeted</span></span>
+                    <span className="text-xs tabular-nums md:text-right text-success">{accepted ?? "—"}<span className="md:hidden text-muted-foreground"> accepted</span></span>
+                    <span className="text-xs tabular-nums md:text-right" title={st?.pending_receipts ? `${st.pending_receipts} receipts not read yet` : undefined}>
+                      {st ? <>{st.delivered}{st.pending_receipts > 0 && <span className="text-muted-foreground"> (+{st.pending_receipts}…)</span>}</> : "—"}
+                      <span className="md:hidden text-muted-foreground"> delivered</span>
+                    </span>
+                    <span className="text-xs tabular-nums md:text-right">
+                      {st ? <>{st.opened} <span className="text-muted-foreground">({pctOf(st.opened, st.delivered || st.accepted)})</span></> : "—"}
+                      <span className="md:hidden text-muted-foreground"> opened</span>
+                    </span>
+                    <span className="text-xs tabular-nums md:text-right" title={errorText || "No errors"}>
+                      {failed != null ? <span className={failed > 0 ? "text-destructive" : "text-muted-foreground"}>{failed}</span> : "—"}
+                      {failed ? <span className="block text-[10px] text-muted-foreground truncate">{Object.entries(errors).sort((a, b) => b[1] - a[1])[0]?.[0]}</span> : null}
+                    </span>
                   </div>
-                  <div>
-                    {n.target_user_id ? (
-                      <Badge variant="outline" className="text-[10px]">Specific</Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-[10px]">Broadcast</Badge>
-                    )}
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {n.sent_at
-                      ? istString(n.sent_at, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }, "en-US")
-                      : <span className="text-amber-500">Pending</span>}
-                  </span>
-                  <span className="text-xs font-medium">
-                    {n.data?.delivery ? (
-                      <span title={Object.entries(n.data.delivery.errors).map(([k, v]) => `${k}: ${v}`).join("\n") || "No errors"}>
-                        <span className="text-success">{n.data.delivery.ok} delivered</span>
-                        {n.data.delivery.failed > 0 && <span className="text-destructive"> · {n.data.delivery.failed} failed ({Object.entries(n.data.delivery.errors).sort((a, b) => b[1] - a[1])[0]?.[0]})</span>}
-                        <span className="text-muted-foreground"> of {n.data.delivery.tokens}</span>
-                      </span>
-                    ) : n.data?.tokenCount != null ? `${n.data.tokenCount} devices` : <span className="text-muted-foreground" title="Sent before delivery tracking (1 Dec 2026)">not tracked</span>}
-                  </span>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
         </CardContent>
