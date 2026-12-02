@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
 import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, webTrialUserIds, type SubscriptionRow } from "@/lib/plans"
 import { listAllAuthUsers } from "@/lib/auth-users"
+import { loadDodo, toUSD } from "@/lib/revenue"
 
 // Plan counts and MRR, computed with the app's own rules (lib/plans.ts):
 // the plan is subscription_plan, a lapsed plan is not paying, quarterly
@@ -29,7 +30,17 @@ async function getAllProfiles(supabase: ReturnType<typeof createAdminClient>) {
 
 async function load(): Promise<Response> {
   const supabase = createAdminClient()
-  const [totalUsers, rawRows, trialIds] = await Promise.all([getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase)])
+  const [totalUsers, rawRows, trialIds, dodo, webSubsRes] = await Promise.all([
+    getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase),
+    loadDodo(supabase),
+    supabase.from("web_subscriptions").select("user_id, dodo_subscription_id, status"),
+  ])
+  // What each website subscriber really pays per month (Dodo localizes prices).
+  const webMonthlyUSD = new Map<string, number>()
+  for (const w of (webSubsRes.data ?? []) as { user_id: string; dodo_subscription_id: string | null; status: string }[]) {
+    const sub = w.dodo_subscription_id ? dodo.subs.get(w.dodo_subscription_id) : undefined
+    if (sub && ["active", "on_hold"].includes(w.status)) webMonthlyUSD.set(w.user_id, sub.monthlyUSD)
+  }
   // Website Trial subscribers are mirrored into profiles as starter; count them as Trial.
   const profileRows = rawRows.map((r) => (trialIds.has(r.id) ? { ...r, subscription_plan: "trial", billing_period: "monthly" } : r))
 
@@ -39,6 +50,8 @@ async function load(): Promise<Response> {
   const intlCounts = zero()
   let monthlyCount = 0, quarterlyCount = 0, lapsed = 0, cancelledInTerm = 0
   let mrrUSD = 0, mrrINR = 0
+  // Combined MRR in USD: actual Dodo amount for website subscribers, list price otherwise.
+  let mrrWebUSD = 0, mrrAppUSD = 0, webPaying = 0
 
   for (const row of profileRows) {
     const state = subscriptionState(row)
@@ -50,6 +63,9 @@ async function load(): Promise<Response> {
     const region = regionOf(row)
     if (region === "IN") { inCounts[plan]++; mrrINR += monthlyRevenue(row) }
     else { intlCounts[plan]++; mrrUSD += monthlyRevenue(row) }
+    const web = webMonthlyUSD.get(row.id)
+    if (web !== undefined) { mrrWebUSD += web; webPaying++ }
+    else mrrAppUSD += toUSD(monthlyRevenue(row), region === "IN" ? "INR" : "USD")
     if (periodOf(row) === "quarterly") quarterlyCount++
     else monthlyCount++
   }
@@ -70,6 +86,10 @@ async function load(): Promise<Response> {
     cancelledInTerm,
     mrrUSD: Math.round(mrrUSD * 100) / 100,
     mrrINR: Math.round(mrrINR),
+    mrrCombinedUSD: Math.round((mrrWebUSD + mrrAppUSD) * 100) / 100,
+    mrrWebUSD: Math.round(mrrWebUSD * 100) / 100,
+    mrrAppUSD: Math.round(mrrAppUSD * 100) / 100,
+    webPaying,
   })
 }
 

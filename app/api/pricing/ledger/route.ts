@@ -1,0 +1,33 @@
+import { cachedRoute } from "@/lib/server-cache"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { NextResponse } from "next/server"
+import { loadLedger, INR_PER_USD } from "@/lib/revenue"
+
+// Every charge collected (website, app, estimated Play renewals) in USD, with
+// who paid. The page filters and buckets it by date on the client.
+
+async function load(): Promise<Response> {
+  const supabase = createAdminClient()
+  const { charges } = await loadLedger(supabase)
+
+  const ids = [...new Set(charges.map((c) => c.userId).filter(Boolean))] as string[]
+  const people = new Map<string, { email: string | null; full_name: string | null }>()
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await supabase.from("profiles").select("id, email, full_name").in("id", ids.slice(i, i + 200))
+    for (const p of data ?? []) people.set(p.id, { email: p.email, full_name: p.full_name })
+  }
+
+  return NextResponse.json({
+    inrPerUsd: INR_PER_USD,
+    charges: charges.map((c) => ({
+      ...c,
+      usd: Math.round(c.usd * 100) / 100,
+      email: c.userId ? people.get(c.userId)?.email ?? null : null,
+      name: c.userId ? people.get(c.userId)?.full_name ?? null : null,
+    })),
+  })
+}
+
+export function GET(request: Request) {
+  return cachedRoute(request, 120_000, load)
+}

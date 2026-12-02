@@ -10,7 +10,8 @@ import {
   Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis, Tooltip,
   PieChart, Pie, CartesianGrid,
 } from "recharts"
-import { DollarSign, IndianRupee, Users, TrendingUp } from "lucide-react"
+import { Users, TrendingUp } from "lucide-react"
+import { RevenueOverview } from "@/components/revenue-overview"
 import {
   PageHeader, Panel, PanelHeader, Section, StatCard, KpiGrid, MiniStat, Meter, EmptyState, Segmented, Avatar,
   chartTooltip, axisTick, gridStroke, SERIES,
@@ -53,6 +54,7 @@ interface Stats {
   monthlyCount: number; quarterlyCount: number
   lapsed: number; cancelledInTerm: number
   mrrUSD: number; mrrINR: number
+  mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number
 }
 interface PaidUser {
   id: string; email: string; full_name: string | null
@@ -131,6 +133,7 @@ export function PricingScreen() {
   const free       = stats?.free ?? 0
   const mrrUSD     = stats?.mrrUSD ?? 0
   const mrrINR     = stats?.mrrINR ?? 0
+  const mrrCombined = stats?.mrrCombinedUSD ?? mrrUSD
   const planCounts = stats?.planCounts ?? {}
   const inCounts   = stats?.inCounts ?? {}
   const intlCounts = stats?.intlCounts ?? {}
@@ -147,10 +150,10 @@ export function PricingScreen() {
   const revenueOf = (region: "IN" | "INTL", plan: string) =>
     paying.filter((u) => u.region === region && u.plan === plan).reduce((sum, u) => sum + (u.monthly_revenue ?? 0), 0)
 
-  const appleFees  = (applePaid  / Math.max(paid, 1)) * mrrUSD * APPLE_FEE
-  const googleFees = (googlePaid / Math.max(paid, 1)) * mrrUSD * GOOGLE_FEE
+  const appleFees  = (applePaid  / Math.max(paid, 1)) * mrrCombined * APPLE_FEE
+  const googleFees = (googlePaid / Math.max(paid, 1)) * mrrCombined * GOOGLE_FEE
   const automationCost = (cost?.billedRuns ?? 0) * COST_PER_APP
-  const netMargin  = mrrUSD - appleFees - googleFees - MONTHLY_INFRA - automationCost
+  const netMargin  = mrrCombined - appleFees - googleFees - MONTHLY_INFRA - automationCost
 
   // INTL bar data
   const intlSubBar = INTL.map((p) => ({ name: p.label, users: intlCounts[p.id] ?? 0, color: PC[p.id] }))
@@ -174,14 +177,6 @@ export function PricingScreen() {
     { name: "Other",  value: Math.max(0, paid - applePaid - googlePaid), color: "#6b7280" },
   ].filter((d) => d.value > 0)
 
-  const marginSteps = [
-    { name: "Gross",    value: mrrUSD },
-    { name: "−Apple",   value: mrrUSD - appleFees },
-    { name: "−Google",  value: mrrUSD - appleFees - googleFees },
-    { name: "−Infra",   value: mrrUSD - appleFees - googleFees - MONTHLY_INFRA },
-    { name: "−Runs",    value: netMargin },
-  ]
-
   const [region, setRegion] = useState<"INTL" | "IN">("INTL")
   const subBar = region === "INTL" ? intlSubBar : inSubBar
   const revBar = region === "INTL" ? intlRevBar : inRevBar
@@ -200,36 +195,23 @@ export function PricingScreen() {
   }
 
   const waterfall = [
-    { label: "Gross revenue", value: mrrUSD, note: "INTL MRR", tone: "base" as const },
+    { label: "Gross revenue", value: mrrCombined, note: "Combined MRR (USD)", tone: "base" as const },
     { label: "Apple fees", value: -appleFees, note: "30% of App Store revenue", tone: "neg" as const },
     { label: "Google fees", value: -googleFees, note: "15% of Play revenue", tone: "neg" as const },
     { label: "Infrastructure", value: -MONTHLY_INFRA, note: "fixed monthly", tone: "neg" as const },
     { label: "Automation runs", value: -automationCost, note: `${cost?.billedRuns ?? 0} billed runs`, tone: "neg" as const },
   ]
-  const wfMax = Math.max(1, mrrUSD, Math.abs(netMargin))
+  const wfMax = Math.max(1, mrrCombined, Math.abs(netMargin))
   const failedRuns = (cost?.billedRuns ?? 0) - (cost?.completedRuns ?? 0)
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
         title="Revenue"
-        description="Subscriptions, recurring revenue and unit economics across both regions."
+        description="Money collected, recurring revenue and unit economics · all amounts in USD unless noted."
       />
 
-      <KpiGrid>
-        <StatCard label="MRR · International" value={fmtUSD(mrrUSD)} icon={DollarSign}
-          footnote={`ARR ${fmtUSD(mrrUSD * 12)} · ARPU ${fmtUSD(intlPaid > 0 ? mrrUSD / intlPaid : 0)}`} />
-        <StatCard label="MRR · India" value={fmtINR(mrrINR)} icon={IndianRupee}
-          footnote={`ARR ${fmtINR(mrrINR * 12)} · ARPU ${fmtINR(inPaid > 0 ? mrrINR / inPaid : 0)}`} />
-        <StatCard label="Paying subscribers" value={paid} icon={Users}
-          delta={`${paidPct}% conversion`} deltaTone="neutral"
-          footnote={`${intlPaid} international · ${inPaid} India · ${stats?.lapsed ?? 0} lapsed`}>
-          <Meter value={paid} max={Math.max(1, total)} />
-        </StatCard>
-        <StatCard label="Net margin (est.)" value={fmtUSD(netMargin)} icon={TrendingUp}
-          delta={netMargin >= 0 ? "Profitable" : "Below break-even"} deltaTone={netMargin >= 0 ? "positive" : "negative"}
-          footnote="INTL MRR after store fees, infra and runs" />
-      </KpiGrid>
+      <RevenueOverview stats={stats} netMargin={netMargin} />
 
       <Section
         title="Plans"
@@ -332,7 +314,7 @@ export function PricingScreen() {
       <Section title="Unit economics" description="Estimated monthly margin and what automation costs us">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           <Panel className="lg:col-span-3">
-            <PanelHeader title="Margin breakdown · INTL" description="From gross MRR down to estimated net" icon={TrendingUp} />
+            <PanelHeader title="Margin breakdown" description="From gross MRR down to estimated net" icon={TrendingUp} />
             <div className="divide-y divide-border">
               {waterfall.map((w) => (
                 <div key={w.label} className="flex items-center gap-4 px-5 py-3">
