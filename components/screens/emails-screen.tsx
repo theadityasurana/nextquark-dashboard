@@ -208,8 +208,6 @@ export function EmailsScreen() {
   const [broadcastHeadline, setBroadcastHeadline] = useState('')
   const [broadcastContent, setBroadcastContent] = useState('')
   const [broadcastLoading, setBroadcastLoading] = useState(false)
-  const [appSubmittedEmailsEnabled, setAppSubmittedEmailsEnabled] = useState(true)
-  const [appSubmittedEmailsLoading, setAppSubmittedEmailsLoading] = useState(false)
 
   const filteredPresets = BROADCAST_PRESETS.filter((p) => p.type === broadcastType)
 
@@ -224,35 +222,7 @@ export function EmailsScreen() {
   useEffect(() => {
     fetchTemplates()
     fetchInboundLogs()
-    fetchAppSubmittedEmailToggle()
   }, [])
-
-  const fetchAppSubmittedEmailToggle = async () => {
-    const res = await fetch('/api/settings')
-    const data = await res.json()
-    setAppSubmittedEmailsEnabled(data.application_submitted_emails_enabled !== false)
-  }
-
-  const toggleAppSubmittedEmails = async (enabled: boolean) => {
-    setAppSubmittedEmailsLoading(true)
-    try {
-      const res = await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ application_submitted_emails_enabled: enabled }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        setAppSubmittedEmailsEnabled(enabled)
-        toast.success(enabled ? 'Application emails enabled' : 'Application emails disabled')
-      } else {
-        toast.error('Failed to update setting')
-      }
-    } catch {
-      toast.error('Failed to update setting')
-    }
-    setAppSubmittedEmailsLoading(false)
-  }
 
   const fetchTemplates = async () => {
     const res = await fetch('/api/email/templates')

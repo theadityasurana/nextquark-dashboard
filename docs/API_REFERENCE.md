@@ -527,22 +527,6 @@ Called when a resume file is uploaded to Supabase Storage. Triggers resume parsi
 
 ---
 
-### `POST /api/webhooks/application-submitted`
-
-Called after a successful application submission. Updates stats and triggers milestone check.
-
-**Body:**
-```json
-{
-  "applicationId": "uuid",
-  "userId": "uuid",
-  "companyName": "Acme Corp",
-  "jobTitle": "Senior Engineer",
-  "confirmationId": "APP-12345"
-}
-```
-
----
 
 ### `POST /api/webhooks/resend`
 

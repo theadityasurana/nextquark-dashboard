@@ -176,7 +176,6 @@ All routes are Next.js Route Handlers under `/app/api/`. Rate-limited by `middle
 |---|---|---|
 | POST | `/api/webhooks/profile-created` | Supabase trigger on new user profile |
 | POST | `/api/webhooks/resume-uploaded` | Triggers resume parsing pipeline |
-| POST | `/api/webhooks/application-submitted` | Post-submission processing |
 | POST | `/api/webhooks/resend` | Resend delivery event handler (Svix verified) |
 
 ### Utility APIs

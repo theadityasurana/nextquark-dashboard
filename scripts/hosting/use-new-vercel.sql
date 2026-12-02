@@ -10,7 +10,7 @@ BEGIN
   END LOOP;
   FOR r IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
            WHERE n.nspname = 'public'
-             AND p.proname IN ('trigger_profile_created_webhook','trigger_application_submitted_webhook')
+             AND p.proname IN ('trigger_profile_created_webhook')
              AND p.prosrc LIKE '%https://admin.nextquark.in%'
   LOOP
     def := pg_get_functiondef(r.oid);
