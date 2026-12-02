@@ -114,7 +114,7 @@ export async function loadDodoSummary(): Promise<DodoSummary> {
       taxUSD: l.tax,
       feeUSD: l.fee,
       netUSD: l.gross - l.tax - l.fee,
-      discountCode: disc?.code ?? (discId ? "discount" : null),
+      discountCode: disc?.code ?? (discId ? "deleted code" : null),
       discountPct: pct,
       discountUSD: pct && pct < 100 ? preTax / (1 - pct / 100) - preTax : 0,
     }
