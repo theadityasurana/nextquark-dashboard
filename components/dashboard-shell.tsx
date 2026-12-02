@@ -41,7 +41,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { label: "Revenue",          href: "/pricing",   icon: DollarSign },
       { label: "Marketing",        href: "/marketing", icon: TrendingUp },
       { label: "Sales & Outreach", href: "/outreach",  icon: MessageCircle },
-      { label: "Messaging",        href: "/emails",    icon: Mail },
+      { label: "Notifications and Emails", href: "/emails",    icon: Mail },
     ],
   },
   {

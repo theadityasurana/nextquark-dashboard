@@ -2,11 +2,10 @@
 
 import { hourInIst, istDateString } from "@/lib/ist"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { StatusBadge } from "@/components/status-badge"
 import {
-  RefreshCw, CheckCircle2, Clock, Activity, ArrowUpRight, Building2, Users, Briefcase,
-  Bot, Globe, DatabaseZap, Inbox, Target,
+  RefreshCw, CheckCircle2, Clock, Activity, ArrowUpRight, Building2,
+  Bot, DatabaseZap, Inbox, Target,
 } from "lucide-react"
 import Link from "next/link"
 import { SystemHealthPanel } from "@/components/system-health-panel"
@@ -100,13 +99,7 @@ export function OverviewScreen() {
         }
       />
 
-      <Tabs defaultValue="overview" className="w-full gap-6">
-        <TabsList>
-          <TabsTrigger value="overview" className="px-4">Overview</TabsTrigger>
-          <TabsTrigger value="analytics" className="px-4">Analytics</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="flex flex-col gap-6">
+      <div className="flex w-full flex-col gap-6">
 
           {/* KPI row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -293,113 +286,6 @@ export function OverviewScreen() {
             </Panel>
           </div>
 
-          {/* Portal health + Users */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Panel>
-              <PanelHeader title="Portal health" description="Response time and failure rate by ATS" icon={Globe} />
-              {portalHealth && portalHealth.length > 0 ? (
-                <>
-                  <TableHead columns={[
-                    { label: "Portal", className: "flex-1" },
-                    { label: "Avg latency", className: "w-24 text-right" },
-                    { label: "Failure", className: "w-20 text-right" },
-                    { label: "Status", className: "w-24 text-right" },
-                  ]} />
-                  <div className="divide-y divide-border">
-                    {portalHealth.map((p: any, i: number) => (
-                      <div key={i} className="flex items-center gap-4 px-5 py-2.5 transition-colors hover:bg-muted/40">
-                        <span className="flex-1 truncate text-[13px] font-medium">{p.portalType}</span>
-                        <span className="w-24 text-right text-xs tabular-nums text-muted-foreground">{p.avgResponseTime}ms</span>
-                        <span className={`w-20 text-right text-xs tabular-nums ${Number(p.failureRate) > 10 ? "font-medium text-destructive" : "text-muted-foreground"}`}>{p.failureRate}%</span>
-                        <div className="flex w-24 justify-end"><StatusBadge status={p.status} /></div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <EmptyState icon={Globe} title="No portal data yet" />
-              )}
-            </Panel>
-
-            <Panel>
-              <PanelHeader title="Most active users" description="Ranked by total applications" icon={Users} />
-              {userActivity && userActivity.length > 0 ? (
-                <div className="divide-y divide-border">
-                  {userActivity.map((u: any, i: number) => (
-                    <div key={u.id} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/40">
-                      <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{i + 1}</span>
-                      <Avatar name={u.name} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium">{u.name}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">{u.email}</p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="num text-[13px] font-semibold">{u.totalApps}</p>
-                        <p className="text-[11px] tabular-nums text-success">{u.successRate}%</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState icon={Users} title="No user data yet" />
-              )}
-            </Panel>
-          </div>
-
-          {/* Jobs + Agents */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Panel>
-              <PanelHeader
-                title="Most applied jobs"
-                icon={Briefcase}
-                actions={<Segmented value={jobRange} onChange={(v) => setPrefs({ jobRange: v })}
-                  options={[{ value: "24h", label: "24H" }, { value: "7d", label: "7D" }, { value: "30d", label: "30D" }]} />}
-              />
-              {switching ? <TableSkeleton rows={5} /> : jobInsights && jobInsights.length > 0 ? (
-                <div className="divide-y divide-border">
-                  {jobInsights.map((j: any, i: number) => (
-                    <div key={j.jobId} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/40">
-                      <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{i + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium">{j.title}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">{j.company}</p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="num text-[13px] font-semibold">{j.applications}</p>
-                        <p className="text-[11px] tabular-nums text-muted-foreground">{j.rightSwipes} swipes</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState icon={Briefcase} title="No data for this range" />
-              )}
-            </Panel>
-
-            <Panel>
-              <PanelHeader
-                title="AI agents"
-                description={`${activeAgents.length} running`}
-                icon={Bot}
-                actions={<Segmented value={agentRange} onChange={(v) => setPrefs({ agentRange: v })}
-                  options={[{ value: "1h", label: "1H" }, { value: "24h", label: "24H" }, { value: "7d", label: "7D" }]} />}
-              />
-              {switching ? <TableSkeleton rows={4} /> : activeAgents.length > 0 ? (
-                <div className="divide-y divide-border">
-                  {activeAgents.map((a: any) => (
-                    <div key={a.id} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/40">
-                      <span className="w-20 shrink-0 font-mono text-xs font-medium">{a.id}</span>
-                      <span className="flex-1 truncate text-xs text-muted-foreground">{a.currentJob}</span>
-                      <StatusBadge status={a.status} />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState icon={Bot} title="No active agents" description="Agents appear here while they're filling applications." />
-              )}
-            </Panel>
-          </div>
-
           {/* Sync activity */}
           <Panel>
             <PanelHeader title="Job sync activity" description="ATS company sync results" icon={DatabaseZap} />
@@ -443,13 +329,13 @@ export function OverviewScreen() {
             )}
           </Panel>
 
-        </TabsContent>
-
-        {/* ─────────────── Analytics tab ─────────────── */}
-        <TabsContent value="analytics">
-          <AnalyticsScreen />
-        </TabsContent>
-      </Tabs>
+        {/* ─────────────── Analytics ─────────────── */}
+        <div className="flex flex-col gap-1 pt-2">
+          <h2 className="text-base font-semibold tracking-tight">Analytics</h2>
+          <p className="text-[13px] text-muted-foreground">Application outcomes over a range</p>
+        </div>
+        <AnalyticsScreen />
+      </div>
     </div>
   )
 }

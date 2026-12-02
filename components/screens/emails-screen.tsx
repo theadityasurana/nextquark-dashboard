@@ -157,16 +157,6 @@ interface EmailTemplate {
   is_active: boolean
 }
 
-interface EmailLog {
-  id: string
-  recipient_email: string
-  subject: string
-  trigger_type: string
-  status: string
-  error_message?: string
-  sent_at: string
-}
-
 interface InboundLog {
   id: string
   from_email: string
@@ -202,7 +192,6 @@ interface MilestoneUser {
 
 export function EmailsScreen() {
   const [templates, setTemplates] = useState<EmailTemplate[]>([])
-  const [logs, setLogs] = useState<EmailLog[]>([])
   const [inboundLogs, setInboundLogs] = useState<InboundLog[]>([])
   const [selectedTemplate, setSelectedTemplate] = useState<EmailTemplate | null>(null)
   const [loading, setLoading] = useState(false)
@@ -234,7 +223,6 @@ export function EmailsScreen() {
 
   useEffect(() => {
     fetchTemplates()
-    fetchLogs()
     fetchInboundLogs()
     fetchAppSubmittedEmailToggle()
   }, [])
@@ -273,12 +261,6 @@ export function EmailsScreen() {
     if (data.length > 0) setSelectedTemplate(data[0])
   }
 
-  const fetchLogs = async () => {
-    const res = await fetch('/api/email/logs')
-    const data = await res.json()
-    setLogs(Array.isArray(data) ? data : (data.logs || []))
-  }
-
   const fetchInboundLogs = async () => {
     const res = await fetch('/api/email/inbound-logs')
     const data = await res.json()
@@ -304,8 +286,7 @@ export function EmailsScreen() {
       const data = await res.json()
       if (data.success) {
         toast.success(`Sent ${data.sent} reminder(s), ${data.failed} failed`)
-        fetchLogs()
-      } else {
+          } else {
         toast.error(data.error || 'Failed to send reminders')
       }
     } catch {
@@ -329,7 +310,7 @@ export function EmailsScreen() {
     try {
       const res = await fetch('/api/email/inactivity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days: inactivityDays }) })
       const data = await res.json()
-      if (data.success) { toast.success(`Sent ${data.sent} nudge(s), ${data.failed} failed`); fetchLogs() }
+      if (data.success) { toast.success(`Sent ${data.sent} nudge(s), ${data.failed} failed`) }
       else toast.error(data.error || 'Failed to send nudges')
     } catch { toast.error('Failed to send nudges') }
     setInactivityLoading(false)
@@ -350,7 +331,7 @@ export function EmailsScreen() {
     try {
       const res = await fetch('/api/email/milestone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ threshold: milestoneThreshold }) })
       const data = await res.json()
-      if (data.success) { toast.success(`Sent ${data.sent} celebration(s), ${data.failed} failed`); fetchLogs() }
+      if (data.success) { toast.success(`Sent ${data.sent} celebration(s), ${data.failed} failed`) }
       else toast.error(data.error || 'Failed to send celebrations')
     } catch { toast.error('Failed to send celebrations') }
     setMilestoneLoading(false)
@@ -362,7 +343,7 @@ export function EmailsScreen() {
     try {
       const res = await fetch('/api/email/broadcast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: broadcastType, headline: broadcastHeadline, content: broadcastContent }) })
       const data = await res.json()
-      if (data.success) { toast.success(`Broadcast sent to ${data.sent} user(s), ${data.failed} failed`); fetchLogs() }
+      if (data.success) { toast.success(`Broadcast sent to ${data.sent} user(s), ${data.failed} failed`) }
       else toast.error(data.error || 'Failed to send broadcast')
     } catch { toast.error('Failed to send broadcast') }
     setBroadcastLoading(false)
@@ -418,60 +399,10 @@ export function EmailsScreen() {
         description="Emails sent to users and replies received."
       />
 
-      <Tabs id="email-manager-tabs" defaultValue="logs" className="gap-6">
+      <Tabs id="email-manager-tabs" defaultValue="inbound-logs" className="gap-6">
         <TabsList className={underlineTabsList}>
-          <TabsTrigger value="logs" className={underlineTabsTrigger}>Sent</TabsTrigger>
           <TabsTrigger value="inbound-logs" className={underlineTabsTrigger}>Inbound</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="logs">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <CardTitle className="text-sm font-medium">Outbound Logs <InfoTip text="Shows all sent and failed emails across all trigger types — both automatic (welcome, application submitted) and manual (campaigns, reminders, broadcasts)." /></CardTitle>
-                  <CardDescription>Recent outbound email activity</CardDescription>
-                </div>
-                <Button variant="outline" size="sm" onClick={fetchLogs}>
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  Refresh
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto"><Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Recipient</TableHead>
-                    <TableHead>Subject</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Sent At</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {logs.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell className="font-mono text-xs">{log.recipient_email}</TableCell>
-                      <TableCell>{log.subject}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{log.trigger_type}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={log.status === 'sent' ? 'default' : 'destructive'}>
-                          {log.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {istString(log.sent_at)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table></div>
-            </CardContent>
-          </Card>
-        </TabsContent>
 
         <TabsContent value="inbound-logs">
           <Card>
