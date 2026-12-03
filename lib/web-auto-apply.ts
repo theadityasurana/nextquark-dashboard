@@ -60,12 +60,23 @@ export async function runWebAutoApply(opts: { userId?: string; dryRun?: boolean 
   const { data: users, error: uErr } = await db.from('profiles').select(PROFILE_FIELDS).in('id', [...webLeft.keys()]).eq('iris_enabled', true)
   if (uErr) throw new Error(uErr.message)
 
+  // Dashboard control (Settings → Switches): master switch + per-person overrides, same rule as
+  // the app's iris-auto-apply. Master on → skip people overridden off; off → only people overridden on.
+  const [{ data: sw }, { data: overrides }] = await Promise.all([
+    db.from('site_switches').select('enabled').eq('key', 'iris_auto_apply').maybeSingle(),
+    db.from('iris_auto_apply_overrides').select('user_id, enabled'),
+  ])
+  const masterOn = sw ? sw.enabled !== false : true
+  const override = new Map((overrides ?? []).map(o => [o.user_id as string, o.enabled as boolean]))
+  const allowed = (id: string) => override.has(id) ? override.get(id) === true : masterOn
+
   const results: RunResult[] = []
   const today = new Date(); today.setUTCHours(0, 0, 0, 0)
 
   for (const user of users ?? []) {
     const id = user.id as string
     try {
+      if (!allowed(id)) { results.push({ userId: id, applied: 0, skipped: 'auto-apply off from dashboard' }); continue }
       // App subscribers are handled by the app's own iris-auto-apply; don't apply twice.
       if ((user.applications_remaining ?? 0) > 0) { results.push({ userId: id, applied: 0, skipped: 'has app credits (app runner handles them)' }); continue }
 
