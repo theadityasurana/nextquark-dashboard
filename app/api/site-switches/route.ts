@@ -9,9 +9,10 @@ export const dynamic = 'force-dynamic'
  *   app_store_buttons   — off: the website (irisjobs.live) hides every App Store / Google Play button.
  *   web_inbox_reply     — off: the website inbox hides the "Send reply" box under a conversation.
  *   web_inbox_compose   — off: the website inbox hides the Compose button.
+ *   web_inbox_forward   — off: the website inbox hides the Forward button on each email.
  *   iris_auto_apply     — off: Iris auto-apply runs only for people overridden on (see /api/auto-apply-overrides).
  */
-const KEYS = new Set(['email_auto_forward', 'app_store_buttons', 'web_inbox_reply', 'web_inbox_compose', 'iris_auto_apply'])
+const KEYS = new Set(['email_auto_forward', 'app_store_buttons', 'web_inbox_reply', 'web_inbox_compose', 'web_inbox_forward', 'iris_auto_apply'])
 
 export async function GET() {
   const db = createAdminClient()

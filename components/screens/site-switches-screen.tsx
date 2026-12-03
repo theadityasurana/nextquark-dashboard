@@ -48,7 +48,14 @@ const SWITCHES: { key: string; title: string; on: string; off: string; body: str
     title: "Let candidates compose new emails from the website inbox",
     on: "Compose shown",
     off: "Compose hidden",
-    body: "The Compose button at the top of the irisjobs.live inbox. Turning it off hides it within about a minute (after a reload for open pages). The Forward button on each email is not affected. The mobile app's inbox is not affected.",
+    body: "The Compose button at the top of the irisjobs.live inbox. Turning it off hides it within about a minute (after a reload for open pages). The mobile app's inbox is not affected.",
+  },
+  {
+    key: "web_inbox_forward",
+    title: "Let candidates forward emails from the website inbox",
+    on: "Forward shown",
+    off: "Forward hidden",
+    body: "The Forward button on each email in an irisjobs.live conversation. Turning it off hides it within about a minute (after a reload for open pages). Auto-forwarding to their personal inbox is a separate switch above. The mobile app's inbox is not affected.",
   },
 ]
 
