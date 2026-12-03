@@ -7,8 +7,10 @@ export const dynamic = 'force-dynamic'
  *   email_auto_forward  — off: no candidate's inbound mail is auto-forwarded to their personal
  *                         inbox, whatever they set (read by the resend-inbound edge function).
  *   app_store_buttons   — off: the website (irisjobs.live) hides every App Store / Google Play button.
+ *   web_inbox_reply     — off: the website inbox hides the "Send reply" box under a conversation.
+ *   web_inbox_compose   — off: the website inbox hides the Compose button.
  */
-const KEYS = new Set(['email_auto_forward', 'app_store_buttons'])
+const KEYS = new Set(['email_auto_forward', 'app_store_buttons', 'web_inbox_reply', 'web_inbox_compose'])
 
 export async function GET() {
   const db = createAdminClient()

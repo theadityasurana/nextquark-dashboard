@@ -26,6 +26,20 @@ const SWITCHES: { key: string; title: string; on: string; off: string; body: str
     off: "Hidden",
     body: "Every \"Download on the App Store\" / \"Get it on Google Play\" button and link on irisjobs.live: landing page, blog, about pages, sign-in, the web app sidebar and settings. Turning it off hides them all within about a minute. The mobile apps themselves are not affected.",
   },
+  {
+    key: "web_inbox_reply",
+    title: "Let candidates reply to emails from the website inbox",
+    on: "Reply box shown",
+    off: "Reply box hidden",
+    body: "The \"Reply to …\" box and Send reply button under each conversation in the irisjobs.live inbox. Turning it off hides it within about a minute (people with the page already open see the change after a reload). The mobile app's inbox is not affected.",
+  },
+  {
+    key: "web_inbox_compose",
+    title: "Let candidates compose new emails from the website inbox",
+    on: "Compose shown",
+    off: "Compose hidden",
+    body: "The Compose button at the top of the irisjobs.live inbox. Turning it off hides it within about a minute (after a reload for open pages). The Forward button on each email is not affected. The mobile app's inbox is not affected.",
+  },
 ]
 
 function Switches() {
