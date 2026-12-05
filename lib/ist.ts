@@ -1,21 +1,21 @@
 export const IST = "Asia/Kolkata"
 
+// IST is a fixed UTC+05:30 with no daylight saving, so plain offset math is exact.
+// Building an Intl.DateTimeFormat per call was ~70x slower and timed out routes
+// that bucket tens of thousands of rows (download analytics).
+const IST_OFFSET_MS = 330 * 60_000
+const toIstShifted = (iso: string | Date) => new Date((typeof iso === "string" ? Date.parse(iso) : iso.getTime()) + IST_OFFSET_MS)
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n))
+
+/** YYYY-MM-DD in IST. */
 export function dateInIst(iso: string | Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: IST,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(typeof iso === "string" ? new Date(iso) : iso)
+  const d = toIstShifted(iso)
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 }
 
+/** 0–23 in IST. */
 export function hourInIst(iso: string | Date): number {
-  const h = new Intl.DateTimeFormat("en-GB", {
-    timeZone: IST,
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).format(typeof iso === "string" ? new Date(iso) : iso)
-  return Number.parseInt(h, 10)
+  return toIstShifted(iso).getUTCHours()
 }
 
 export function startOfTodayIst(now = new Date()): Date {
@@ -56,6 +56,5 @@ export function istTimeString(d: DateLike, opts: Intl.DateTimeFormatOptions = {}
 
 /** 0 = Sunday … 6 = Saturday, in IST. */
 export function weekdayInIst(d: DateLike): number {
-  const name = new Intl.DateTimeFormat("en-US", { timeZone: IST, weekday: "short" }).format(toDate(d))
-  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name)
+  return toIstShifted(toDate(d)).getUTCDay()
 }
