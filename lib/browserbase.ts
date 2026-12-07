@@ -3,6 +3,7 @@ import axios from "axios"
 import { detectPortal } from "./portal-detector"
 import type { AutomationResponse, StreamCallback } from "./browser-use"
 import { fetchOtpViaApi } from "./otp-fetcher"
+import { adminUrl } from "./admin-url"
 import Browserbase from "@browserbasehq/sdk"
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -802,7 +803,7 @@ export async function fillJobApplicationWithBrowserbase(
         if (onStep) onStep({ status: "awaiting_otp", log: "API fetch failed. Falling back to browser-based OTP extraction...", liveUrl })
 
         const otpPage = await stagehand.context.newPage()
-        await otpPage.goto("https://admin.nextquark.in/otp-manager", { waitUntil: "domcontentloaded" } as any)
+        await otpPage.goto(`${adminUrl()}/otp-manager`, { waitUntil: "domcontentloaded" } as any)
 
         const otpAgent = stagehand.agent({ cua: false, model: portalConfig.model as any })
         const otpResult = await otpAgent.execute({

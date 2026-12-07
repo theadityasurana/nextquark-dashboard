@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js"
 import axios from "axios"
 import { detectPortal } from "./portal-detector"
 import { fetchOtpViaApi } from "./otp-fetcher"
+import { adminUrl } from "./admin-url"
 
 export interface AutomationResponse {
   success: boolean
@@ -423,7 +424,7 @@ ${dataBlock}`
 
 // ─── OTP Detection ───
 
-const OTP_MANAGER_URL = "https://admin.nextquark.in/otp-manager"
+const OTP_MANAGER_URL = `${adminUrl()}/otp-manager`
 
 const OTP_DETECTION_KEYWORDS = [
   "otp_verification_required", "otp", "verification code", "verify your email",

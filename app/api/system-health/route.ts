@@ -1,5 +1,6 @@
 import { cachedRoute } from '@/lib/server-cache'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { adminUrl } from "@/lib/admin-url"
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -239,8 +240,8 @@ function buildErrorRateAlert(stats: { httpErrorRate: number; totalErrors: number
     ``,
     `🛠 *How to Fix*`,
     `1. Check application logs → ${DASHBOARD_URL}/logs/edge-functions`,
-    `2. Check live queue for stuck/failed items → https://nextquark-dashboard.vercel.app/queue`,
-    `3. Check agent logs → https://nextquark-dashboard.vercel.app/logs`,
+    `2. Check live queue for stuck/failed items → ${adminUrl()}/queue`,
+    `3. Check agent logs → ${adminUrl()}/logs`,
     `4. If auth errors: rotate JWT or check Auth service`,
     `5. If portal timeouts: check BrowserBase dashboard for session limits`,
     `6. Manually retry failed applications if needed`,

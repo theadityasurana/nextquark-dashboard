@@ -10,6 +10,7 @@ import { isDateQuestion, isConsentQuestion, defaultStartDate, dateCandidates, va
 import { placeholderAnswer } from "./placeholder-answer"
 import { optionSelectorFor } from "./ats-fields"
 import { fieldsNamedInErrors } from "./answer-ledger"
+import { adminUrl } from "./admin-url"
 import { selectHandler, buildHandlerProgram, type ElementDescriptor, type HandlerResult } from "./field-handlers"
 import { buildOptionPrompt, buildOptionRetryPrompt, matchReplyToOption } from "./answer-prompts"
 import { nationalNumber, resolvePhoneCountry } from "./phone-country"
@@ -4053,7 +4054,7 @@ async function callLlmOnce(
             "Content-Type": "application/json",
             Authorization: `Bearer ${a.apiKey}`,
             ...(a.provider === "openrouter"
-              ? { "HTTP-Referer": "https://admin.nextquark.in", "X-Title": "NextQuark Auto-Apply" }
+              ? { "HTTP-Referer": adminUrl(), "X-Title": "NextQuark Auto-Apply" }
               : {}),
           },
           body: JSON.stringify({
@@ -4591,7 +4592,7 @@ async function fetchOtpFromAdminPanel(
   applicationId_log?: string,
   attempts = 5
 ): Promise<string | null> {
-  const OTP_MANAGER_URL = "https://admin.nextquark.in/otp-manager"
+  const OTP_MANAGER_URL = `${adminUrl()}/otp-manager`
   try {
     const res = await kernelClient.browsers.playwright.execute(sessionId, {
       code: `
