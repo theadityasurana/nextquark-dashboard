@@ -1,0 +1,17 @@
+import { NextResponse } from "next/server"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { cachedValue } from "@/lib/server-cache"
+import { loadCheckoutLeads } from "@/lib/checkout-leads"
+
+export const dynamic = "force-dynamic"
+export const maxDuration = 60
+
+/** GET /api/outreach/checkout → everyone who reached the Dodo payment page, newest first. */
+export async function GET() {
+  try {
+    const data = await cachedValue("checkout-leads", 60_000, () => loadCheckoutLeads(createAdminClient()))
+    return NextResponse.json(data)
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Failed to load checkout leads" }, { status: 500 })
+  }
+}

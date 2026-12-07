@@ -1,0 +1,170 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import useSWR from "swr"
+import { CreditCard, Mail, MessageCircle, Phone, RefreshCw, Check, Copy } from "lucide-react"
+import { KpiGrid, StatCard, Segmented, Toolbar, SearchField, EmptyState } from "@/components/ui/dashboard"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { istString } from "@/lib/ist"
+import { planLabel, type CheckoutLead } from "@/lib/checkout-shared"
+
+/**
+ * Sales & Outreach → Checkout: everyone who reached the Dodo payment page, so the ones who
+ * didn't pay can be nudged over WhatsApp or email. "Contacted" is shared with the Contacts tab.
+ */
+type Resp = { leads: CheckoutLead[]; trackingSince: string; error?: string }
+type Filter = "unpaid" | "paid" | "all"
+
+const fetcher = async (u: string): Promise<Resp> => {
+  const r = await fetch(u, { cache: "no-store" })
+  const j = await r.json()
+  if (!r.ok) throw new Error(j.error || r.statusText)
+  return j
+}
+
+function ago(iso: string): string {
+  const m = Math.floor((Date.now() - Date.parse(iso)) / 60000)
+  if (m < 60) return `${Math.max(1, m)}m ago`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h ago`
+  const d = Math.floor(h / 24)
+  return d === 1 ? "1 day ago" : `${d} days ago`
+}
+
+function Copier({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button type="button" title={`Copy ${label.toLowerCase()}`}
+      onClick={async () => { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1200) }}
+      className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted">
+      {done ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}{label}
+    </button>
+  )
+}
+
+const STATUS: Record<CheckoutLead["status"], { label: string; cls: string }> = {
+  unpaid: { label: "Didn't pay", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
+  failed: { label: "Payment failed", cls: "bg-destructive/12 text-destructive" },
+  paid: { label: "Paid", cls: "bg-success/12 text-success" },
+}
+
+function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => void }) {
+  const s = STATUS[l.status]
+  return (
+    <div className={`panel min-w-0 p-4 sm:p-5 ${l.contacted ? "opacity-70" : ""}`}>
+      <div className="flex items-start gap-3">
+        <Checkbox checked={l.contacted} onCheckedChange={(v) => onToggle(v === true)} className="mt-1" aria-label={l.contacted ? "Mark as not contacted" : "Mark as contacted"} />
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[15px] font-semibold tracking-tight">{l.name}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`} title={l.lastAttemptStatus ? `Dodo status: ${l.lastAttemptStatus}` : undefined}>{s.label}</span>
+            {l.paidBefore && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">paid before</span>}
+            {l.international && <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400">🌍 International</span>}
+            <span className="text-[11px] text-muted-foreground" title={istString(l.lastAt)}>
+              on the payment page {ago(l.lastAt)}{l.visits > 1 ? ` · ${l.visits} times` : ""}
+            </span>
+            {l.contacted && l.contactedAt && <span className="text-[11px] text-success" title={istString(l.contactedAt)}>✓ contacted {ago(l.contactedAt)}</span>}
+          </div>
+          {l.plans.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {l.plans.map((p) => <span key={p} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{planLabel(p)}</span>)}
+              {l.location && <span className="text-[12px] text-muted-foreground">{l.location}</span>}
+            </div>
+          )}
+          <div className="flex flex-col gap-2 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              {l.phone ? (
+                <>
+                  <span className="font-mono tabular-nums">{l.phone.display}</span>
+                  <Copier text={`${l.phone.countryCode}${l.phone.national}`} label="Full" />
+                  {l.whatsappUrl && (
+                    <a href={l.whatsappUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md bg-[#25d366] px-2 py-1 text-[12px] font-medium text-white hover:opacity-90">
+                      <MessageCircle className="h-3.5 w-3.5" />WhatsApp
+                    </a>
+                  )}
+                </>
+              ) : <span className="text-xs text-muted-foreground">No phone on file</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              {l.email ? (
+                <>
+                  <a href={`mailto:${l.email}?subject=${encodeURIComponent("Your Iris plan")}&body=${encodeURIComponent(`Hi ${l.firstName},\n\nI saw you were about to start ${l.plans.length ? planLabel(l.plans[l.plans.length - 1]) : "a plan"} on Iris but didn't finish the payment. Did something go wrong? Happy to help, or sort out a better price for you.\n\nAditya`)}`}
+                    className="break-all hover:underline">{l.email}</a>
+                  <Copier text={l.email} label="Copy" />
+                </>
+              ) : <span className="text-xs text-muted-foreground">No email</span>}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function CheckoutLeads() {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<Resp>("/api/outreach/checkout", fetcher, { keepPreviousData: true, revalidateOnFocus: false })
+  const [filter, setFilter] = useState<Filter>("unpaid")
+  const [query, setQuery] = useState("")
+  const leads = data?.leads ?? []
+  const unpaid = leads.filter((l) => l.status !== "paid")
+  const stats = {
+    total: leads.length,
+    unpaid: unpaid.length,
+    paid: leads.length - unpaid.length,
+    toContact: unpaid.filter((l) => !l.contacted).length,
+    failed: leads.filter((l) => l.status === "failed").length,
+  }
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return leads
+      .filter((l) => (filter === "all" ? true : filter === "paid" ? l.status === "paid" : l.status !== "paid"))
+      .filter((l) => !q || l.name.toLowerCase().includes(q) || (l.email ?? "").toLowerCase().includes(q) || (l.phone?.display ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, "")))
+  }, [leads, filter, query])
+
+  const toggle = async (userId: string, contacted: boolean) => {
+    void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null } : l) }, { revalidate: false })
+    await fetch("/api/outreach", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, contacted }) })
+    void mutate()
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {isLoading && !data ? (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="panel h-32 shimmer" />)}</div>
+      ) : (
+        <KpiGrid>
+          <StatCard label="Reached the payment page" value={stats.total} icon={CreditCard} footnote="people, all time" />
+          <StatCard label="Didn't pay" value={stats.unpaid} icon={MessageCircle} footnote={`${stats.failed} had a payment fail`} />
+          <StatCard label="To contact" value={stats.toContact} icon={Phone} footnote="didn't pay, not marked contacted" />
+          <StatCard label="Paid" value={stats.paid} icon={Check} footnote={`${stats.total ? Math.round((stats.paid / stats.total) * 100) : 0}% of people who reached it`} />
+        </KpiGrid>
+      )}
+      <Toolbar>
+        <Segmented value={filter} onChange={setFilter} options={[
+          { value: "unpaid", label: `Didn't pay · ${stats.unpaid}` },
+          { value: "paid", label: `Paid · ${stats.paid}` },
+          { value: "all", label: `All · ${stats.total}` },
+        ]} />
+        <SearchField value={query} onChange={setQuery} placeholder="Search name, phone, email…" />
+        <Button size="sm" variant="outline" className="gap-2" onClick={() => mutate()} disabled={isValidating}>
+          <RefreshCw className={`h-3.5 w-3.5 ${isValidating ? "animate-spin" : ""}`} /> Refresh
+        </Button>
+      </Toolbar>
+      <p className="-mt-3 text-xs text-muted-foreground">
+        Everyone sent to the Dodo payment page. Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
+        (paid, failed, left unfinished) go back to launch. &quot;Contacted&quot; is shared with the Contacts tab.
+      </p>
+      {error && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{(error as Error).message}</div>}
+      {rows.length === 0 && !isLoading ? (
+        <EmptyState icon={CreditCard} title={filter === "unpaid" ? "Nobody left without paying" : "Nobody here yet"} />
+      ) : (
+        <div className="grid grid-cols-1 gap-3">
+          {rows.map((l) => <LeadCard key={l.userId} l={l} onToggle={(v) => toggle(l.userId, v)} />)}
+        </div>
+      )}
+    </div>
+  )
+}

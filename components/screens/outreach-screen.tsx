@@ -6,6 +6,7 @@ import { BookOpen, Check, Copy, MessageCircle, RefreshCw, Sparkles, Phone, Users
 import useSWR from "swr"
 import { PageHeader, StatCard, KpiGrid, Meter, Segmented, Toolbar, SearchField, EmptyState, Pagination } from "@/components/ui/dashboard"
 import { ReplyPlaybook } from "@/components/outreach-playbook"
+import { CheckoutLeads } from "@/components/checkout-leads"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
@@ -210,7 +211,7 @@ export function OutreachScreen() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [drafting, setDrafting] = useState<Set<string>>(new Set())
   const [draftingAll, setDraftingAll] = useState(false)
-  const [view, setView] = useState<"contacts" | "playbook">("contacts")
+  const [view, setView] = useState<"contacts" | "checkout" | "playbook">("contacts")
   const [playbookName, setPlaybookName] = useState("")
 
   useEffect(() => { const t = setTimeout(() => setDebouncedQuery(query.trim()), 300); return () => clearTimeout(t) }, [query])
@@ -283,11 +284,13 @@ export function OutreachScreen() {
       />
 
       <div className="self-start">
-        <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "playbook", label: "Reply playbook" }]} />
+        <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "checkout", label: "Checkout (Dodo)" }, { value: "playbook", label: "Reply playbook" }]} />
       </div>
 
       {view === "playbook" ? (
         <ReplyPlaybook key={playbookName} initialName={playbookName} />
+      ) : view === "checkout" ? (
+        <CheckoutLeads />
       ) : (
       <>
       {isLoading && !data ? (

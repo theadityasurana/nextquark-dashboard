@@ -130,3 +130,39 @@ export async function loadDodoSummary(): Promise<DodoSummary> {
     payouts: payouts.map((p: any) => ({ at: p.created_at, amountUSD: (p.amount ?? 0) / 100, status: p.status })),
   }
 }
+
+/** One payment attempt on the Dodo page (any status), from the website (metadata.source = iris-web). */
+export interface DodoAttempt {
+  paymentId: string
+  userId: string | null
+  at: string
+  status: string            // succeeded | failed | requires_payment_method | cancelled | processing …
+  plan: string | null       // e.g. "pro/monthly", "lifetime", "topup"
+  email: string | null
+  name: string | null
+  amount: number            // in `currency`, major units
+  currency: string
+}
+
+/** Every website payment attempt Dodo has (paid, failed and left unfinished). Newest first. */
+export async function loadDodoAttempts(): Promise<DodoAttempt[]> {
+  const list = await all<any>("/payments")
+  return list
+    .filter((p) => p.metadata?.source === "iris-web")
+    .map((p): DodoAttempt => {
+      const m = p.metadata ?? {}
+      const plan = m.plan ? (m.period && m.period !== "once" ? `${m.plan}/${m.period}` : String(m.plan)) : null
+      return {
+        paymentId: p.payment_id,
+        userId: typeof m.user_id === "string" ? m.user_id : null,
+        at: p.created_at,
+        status: String(p.status ?? "unknown"),
+        plan,
+        email: p.customer?.email ?? null,
+        name: p.customer?.name ?? null,
+        amount: (p.total_amount ?? 0) / 100,
+        currency: p.currency ?? "",
+      }
+    })
+    .sort((a, b) => b.at.localeCompare(a.at))
+}

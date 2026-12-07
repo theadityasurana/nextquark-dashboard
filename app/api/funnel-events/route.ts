@@ -2,6 +2,7 @@ import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { dateInIst, startOfTodayIst } from "@/lib/ist"
 import { NextResponse } from "next/server"
+import { loadDodoAttempts } from "@/lib/dodo"
 
 /**
  * Website funnel events (irisjobs.live → web_funnel_events, written by /api/event):
@@ -19,6 +20,8 @@ export type FunnelPayload = {
   events: Record<string, FunnelStat>
   bySource: Record<string, { source: string; total: number; people: number }[]>
   daily: Record<string, string | number>[]
+  /** People sent to the Dodo payment page in the range who then paid (Dodo: a successful payment after it). */
+  checkoutPaid: number
   since: string | null
   error: string | null
 }
@@ -65,6 +68,18 @@ async function load(request: Request) {
       daily.set(day, d)
     }
     for (const [ev, set] of people) events[ev].people = set.size
+    // Paid after reaching the Dodo page: a successful Dodo payment at or after their first visit in the range.
+    const firstStart = new Map<string, number>()
+    for (const r of rows) if (r.event === "checkout_start" && r.user_id && !firstStart.has(r.user_id)) firstStart.set(r.user_id, Date.parse(r.created_at))
+    let checkoutPaid = 0
+    if (firstStart.size) {
+      const paid = new Set<string>()
+      for (const a of await loadDodoAttempts().catch(() => [])) {
+        const t = a.userId ? firstStart.get(a.userId) : undefined
+        if (a.status === "succeeded" && t !== undefined && Date.parse(a.at) >= t) paid.add(a.userId!)
+      }
+      checkoutPaid = paid.size
+    }
     const bySource: FunnelPayload["bySource"] = {}
     for (const [ev, m] of src) {
       bySource[ev] = [...m.entries()].map(([source, v]) => ({ source, total: v.total, people: v.people.size }))
@@ -75,12 +90,13 @@ async function load(request: Request) {
       bySource,
       daily: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v })),
       since: rows[0]?.created_at ?? null,
+      checkoutPaid,
       error: null,
     }
     return NextResponse.json(body)
   } catch (err) {
     console.error("Funnel events fetch error:", err)
-    const body: FunnelPayload = { events: {}, bySource: {}, daily: [], since: null, error: err instanceof Error ? err.message : "Failed to load" }
+    const body: FunnelPayload = { events: {}, bySource: {}, daily: [], since: null, checkoutPaid: 0, error: err instanceof Error ? err.message : "Failed to load" }
     return NextResponse.json(body, { status: 500 })
   }
 }

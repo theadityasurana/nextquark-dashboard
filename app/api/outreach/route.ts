@@ -98,6 +98,7 @@ export async function PATCH(request: Request) {
     if (typeof message === "string") fields.message = message.trim()
     const { error } = await createAdminClient().from("outreach_contacts").upsert(fields, { onConflict: "user_id" })
     if (error) throw new Error(error.message)
+    invalidateCached("checkout-leads")
     // Patch cached windows in place instead of rebuilding them on every click.
     forEachCached<OutreachRow[]>("outreach:", (rows) => {
       const row = rows.find((r) => r.userId === userId)
