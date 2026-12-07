@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { BangaloreQrAnalytics } from "@/components/bangalore-qr-analytics"
+import { WebsiteFunnels } from "@/components/website-funnels"
 import { dateInIst, hourInIst, weekdayInIst, istDateString } from "@/lib/ist"
 
 const TT_STYLE = chartTooltip
@@ -348,7 +349,7 @@ export function MarketingScreen() {
 
         <TabsContent value="analytics" className="mt-6">
       <nav className="sticky top-0 z-20 -mx-1 mb-6 flex flex-wrap gap-1.5 bg-background/85 px-1 py-2 backdrop-blur" aria-label="Marketing sections">
-        {[["mk-overview", "Overview"], ["mk-live", "Live"], ["mk-audience", "Audience"], ["mk-acquisition", "Acquisition"], ["mk-growth", "Growth"], ["mk-activation", "Activation"], ["mk-visits", "Visits & QR"]].map(([id, label]) => (
+        {[["mk-overview", "Overview"], ["mk-live", "Live"], ["mk-audience", "Audience"], ["mk-acquisition", "Acquisition"], ["mk-growth", "Growth"], ["mk-activation", "Activation"], ["mk-funnels", "Website funnels"], ["mk-visits", "Visits & QR"]].map(([id, label]) => (
           <a key={id} href={`#${id}`} className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">{label}</a>
         ))}
       </nav>
@@ -589,6 +590,12 @@ export function MarketingScreen() {
 
             </>
           )}
+        </div>
+
+        <div id="mk-funnels" className="scroll-mt-16">
+      <Section title="Website funnels" description="Exit popup → free job lists, and the upgrade page's “Get started” button on irisjobs.live">
+        <WebsiteFunnels refreshKey={qrRefreshKey} range={timeRange} />
+      </Section>
         </div>
 
         <div id="mk-visits" className="scroll-mt-16">
