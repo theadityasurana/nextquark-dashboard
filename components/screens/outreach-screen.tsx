@@ -13,7 +13,7 @@ import { countWords, MAX_WORDS } from "@/lib/outreach"
 import type { OutreachRow } from "@/lib/outreach-data"
 import { istString } from "@/lib/ist"
 
-type Filter = "todo" | "done" | "all" | "returning"
+type Filter = "todo" | "done" | "all" | "returning" | "international"
 const RANGES = [7, 14, 30, 0] as const
 
 function daysAgo(iso: string): string {
@@ -77,6 +77,9 @@ function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, on
             </span>
             {row.jobsSwiped > 0 && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">{row.jobsSwiped} swiped</span>
+            )}
+            {row.international && (
+              <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400" title="Outside India">🌍 {row.intlReason}</span>
             )}
             {row.isPremium && <span className="rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2 py-0.5 text-[11px]">Premium</span>}
             <span className="text-[11px] text-muted-foreground">joined {daysAgo(row.signedUpAt)}</span>
@@ -188,7 +191,7 @@ function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, on
   )
 }
 
-type OutreachStats = { total: number; done: number; withPhone: number; withLinkedin: number; applied: number; missing: number; returning: number; returningUncontacted: number }
+type OutreachStats = { total: number; done: number; withPhone: number; withLinkedin: number; applied: number; missing: number; returning: number; returningUncontacted: number; international?: number; internationalUncontacted?: number }
 type OutreachResp = { rows: OutreachRow[]; total: number; stats: OutreachStats }
 const PER_PAGE = 20
 const outreachFetcher = async (url: string) => {
@@ -312,12 +315,20 @@ export function OutreachScreen() {
           options={[
             { value: "todo", label: `To contact · ${stats.total - stats.done}` },
             { value: "returning", label: `Returning · ${stats.returning}` },
+            { value: "international", label: `International · ${stats.international ?? 0}` },
             { value: "done", label: `Contacted · ${stats.done}` },
             { value: "all", label: `All · ${stats.total}` },
           ]}
         />
         <SearchField value={query} onChange={setQuery} placeholder="Search name, phone, email…" />
       </Toolbar>
+
+      {filter === "international" && (
+        <p className="-mt-4 text-xs text-muted-foreground">
+          People outside India: a phone country code other than +91, or a profile location that names a place abroad.
+          {stats.internationalUncontacted ? ` ${stats.internationalUncontacted} not contacted yet.` : ""}
+        </p>
+      )}
 
       {filter === "returning" && (
         <p className="-mt-4 text-xs text-muted-foreground">
@@ -337,7 +348,7 @@ export function OutreachScreen() {
       ) : rows.length === 0 ? (
         <div className="panel">
           <EmptyState icon={MessageCircle}
-            title={filter === "todo" && stats.total > 0 ? "Everyone in this range is marked contacted" : filter === "returning" ? "No returning users in this range" : "No signups in this range"} />
+            title={filter === "todo" && stats.total > 0 ? "Everyone in this range is marked contacted" : filter === "returning" ? "No returning users in this range" : filter === "international" ? "No international signups in this range" : "No signups in this range"} />
         </div>
       ) : (
         <div className={`flex flex-col gap-3 transition-opacity ${isValidating ? "opacity-60" : ""}`}>

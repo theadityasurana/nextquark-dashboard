@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { formatPhone, whatsappLink, type FormattedPhone, type LlmKeys, type OutreachProfile } from "@/lib/outreach"
 import { listAllAuthUsers } from "@/lib/auth-users"
+import { regionOf } from "@/lib/international"
 
 export interface OutreachRow {
   userId: string
@@ -29,6 +30,10 @@ export interface OutreachRow {
   returnedAfterDays: number
   /** Rough interest score for prioritising personal outreach. */
   engagement: number
+  /** Outside India, by phone country code or a foreign location (lib/international.ts). */
+  international: boolean
+  /** Why: "Phone +1" or the location text. */
+  intlReason: string | null
 }
 
 const asArray = (v: unknown): string[] =>
@@ -125,12 +130,15 @@ export async function loadOutreachRows(supabase: SupabaseClient, days: number): 
     const swiped = asArray(p.swiped_job_ids).length
     const recentDays = latest ? (Date.now() - latest) / 86_400_000 : 999
     const engagement = Math.round((activity?.count ?? 0) * 3 + swiped + Math.min(returnedAfterDays, 30) * 2 + (recentDays < 3 ? 10 : recentDays < 7 ? 5 : 0))
+    const region = regionOf(phone?.countryCode ?? p.country_code, phone?.assumedCountryCode ?? false, p.location)
     const linkedin = typeof p.linkedin_url === "string" && p.linkedin_url.trim() ? p.linkedin_url.trim() : null
     return {
       linkedinUrl: linkedin ? (/^https?:\/\//i.test(linkedin) ? linkedin : `https://${linkedin.replace(/^\/+/, "")}`) : null,
       lastSignInAt: u.last_sign_in_at ?? null,
       returnedAfterDays,
       engagement,
+      international: region.international,
+      intlReason: region.reason,
       userId: u.id,
       name: name || (u.email ?? "Unknown"),
       firstName: firstNameOf(name, u.email ?? null),

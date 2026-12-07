@@ -14,7 +14,7 @@ const clampDays = (v: unknown) => Math.min(99999, Math.max(1, Number(v) || 7))
 const rowsFor = (days: number) => cachedValue(`outreach:${days}`, 60_000, () => loadOutreachRows(createAdminClient(), days), { staleWhileRevalidate: true })
 
 /**
- * GET /api/outreach?days=7&filter=todo|done|all|returning&q=&page=1&limit=20
+ * GET /api/outreach?days=7&filter=todo|done|all|returning|international&q=&page=1&limit=20
  *   → { days, rows (one page), total, stats }
  */
 export async function GET(request: Request) {
@@ -32,6 +32,7 @@ export async function GET(request: Request) {
       filter === "all" ? true
         : filter === "done" ? r.contacted
         : filter === "returning" ? isReturning(r)
+        : filter === "international" ? r.international
         : !r.contacted)
     if (q) {
       const qd = q.replace(/\s/g, "")
@@ -47,6 +48,8 @@ export async function GET(request: Request) {
       missing: all.filter((r) => !r.message).length,
       returning: all.filter(isReturning).length,
       returningUncontacted: all.filter((r) => isReturning(r) && !r.contacted).length,
+      international: all.filter((r) => r.international).length,
+      internationalUncontacted: all.filter((r) => r.international && !r.contacted).length,
     }
     return NextResponse.json({ days, rows: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit, stats })
   } catch (e) {
