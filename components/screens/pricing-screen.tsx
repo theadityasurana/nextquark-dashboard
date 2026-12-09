@@ -32,6 +32,17 @@ const TT = chartTooltip
 
 const APPLE_FEE   = 0.30
 const GOOGLE_FEE  = 0.15
+// Fallback website processor fee rates until real payments exist: Razorpay 2% + 18% GST on the fee.
+const DODO_FEE_FALLBACK = 0.07
+const RAZORPAY_FEE_FALLBACK = 0.0236
+
+type LedgerLite = { charges?: { source: string; grossUSD: number; feeUSD: number }[] }
+/** Fee as a share of what customers paid, from real payments of one processor (null if none yet). */
+function feeRate(ledger: LedgerLite | undefined, source: string): number | null {
+  const xs = (ledger?.charges ?? []).filter((c) => c.source === source)
+  const gross = xs.reduce((a, c) => a + c.grossUSD, 0)
+  return gross > 0 ? xs.reduce((a, c) => a + c.feeUSD, 0) / gross : null
+}
 const MONTHLY_INFRA = 75
 const COST_PER_APP  = 0.02
 
@@ -54,7 +65,7 @@ interface Stats {
   monthlyCount: number; quarterlyCount: number
   lapsed: number; cancelledInTerm: number
   mrrUSD: number; mrrINR: number
-  mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number
+  mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number; mrrRazorpayUSD?: number
 }
 interface PaidUser {
   id: string; email: string; full_name: string | null
@@ -127,6 +138,8 @@ export function PricingScreen() {
   const { data: rawPaid } = useSWR<PaidUser[]>("/api/pricing/paid", fetcher, { revalidateOnFocus: false })
   const paidUsers = Array.isArray(rawPaid) ? rawPaid : []
   const { data: cost } = useSWR<CostStats>("/api/pricing/cost", fetcher, { revalidateOnFocus: false })
+  // Same key as the Revenue overview, so SWR loads it once.
+  const { data: ledger } = useSWR<LedgerLite>("/api/pricing/ledger", fetcher, { revalidateOnFocus: false })
 
   const total      = stats?.total ?? 0
   const paid       = stats?.paid ?? 0
@@ -153,7 +166,13 @@ export function PricingScreen() {
   const appleFees  = (applePaid  / Math.max(paid, 1)) * mrrCombined * APPLE_FEE
   const googleFees = (googlePaid / Math.max(paid, 1)) * mrrCombined * GOOGLE_FEE
   const automationCost = (cost?.billedRuns ?? 0) * COST_PER_APP
-  const netMargin  = mrrCombined - appleFees - googleFees - MONTHLY_INFRA - automationCost
+  const mrrRazorpay = stats?.mrrRazorpayUSD ?? 0
+  const mrrDodo    = Math.max(0, (stats?.mrrWebUSD ?? 0) - mrrRazorpay)
+  const dodoRate   = feeRate(ledger, "web") ?? DODO_FEE_FALLBACK
+  const rzpRate    = feeRate(ledger, "razorpay") ?? RAZORPAY_FEE_FALLBACK
+  const dodoFees   = mrrDodo * dodoRate
+  const razorpayFees = mrrRazorpay * rzpRate
+  const netMargin  = mrrCombined - appleFees - googleFees - dodoFees - razorpayFees - MONTHLY_INFRA - automationCost
 
   // INTL bar data
   const intlSubBar = INTL.map((p) => ({ name: p.label, users: intlCounts[p.id] ?? 0, color: PC[p.id] }))
@@ -202,6 +221,8 @@ export function PricingScreen() {
     { label: "Gross revenue", value: mrrCombined, note: "Combined MRR (USD)", tone: "base" as const },
     { label: "Apple fees", value: -appleFees, note: "30% of App Store revenue", tone: "neg" as const },
     { label: "Google fees", value: -googleFees, note: "15% of Play revenue", tone: "neg" as const },
+    { label: "Dodo fees", value: -dodoFees, note: `${(dodoRate * 100).toFixed(1)}% of website (Dodo) MRR`, tone: "neg" as const },
+    { label: "Razorpay fees", value: -razorpayFees, note: `${(rzpRate * 100).toFixed(1)}% of website (Razorpay) MRR, incl. GST`, tone: "neg" as const },
     { label: "Infrastructure", value: -MONTHLY_INFRA, note: "fixed monthly", tone: "neg" as const },
     { label: "Automation runs", value: -automationCost, note: `${cost?.billedRuns ?? 0} billed runs`, tone: "neg" as const },
   ]

@@ -54,8 +54,10 @@ export interface Charge {
   customerName?: string | null
 }
 
-// Store fees we can't read per payment: Google Play keeps 15% of a subscription.
+// Store fees we can't read per payment: Google Play keeps 15% of a subscription, Apple 30%
+// (same rates as the Revenue page's margin waterfall).
 const PLAY_FEE = 0.15
+const APPLE_FEE = 0.30
 
 function withSplit(c: Omit<Charge, "usd" | "grossUSD" | "taxUSD" | "feeUSD" | "discountUSD" | "discountCode" | "exact">, gross: number, fee: number): Charge {
   return { ...c, grossUSD: gross, taxUSD: 0, feeUSD: fee, discountUSD: 0, discountCode: null, usd: gross - fee, exact: false }
@@ -156,7 +158,7 @@ export async function loadAppPayments(db: Db, playUsers: Set<string>): Promise<C
       kind: seen.has(r.user_id) ? "renewal" : "new",
       amount, currency,
       estimated: false,
-    }, gross, play ? gross * PLAY_FEE : 0)
+    }, gross, gross * (play ? PLAY_FEE : APPLE_FEE))
     seen.add(r.user_id)
     return c
   })

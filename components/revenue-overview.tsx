@@ -4,12 +4,12 @@ import { useMemo, useState } from "react"
 import useSWR from "swr"
 import type { DateRange } from "react-day-picker"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { CalendarDays, DollarSign, Repeat, TrendingUp, Wallet } from "lucide-react"
+import { CalendarDays, Wallet } from "lucide-react"
 import { dateInIst, istDateString } from "@/lib/ist"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
-  Avatar, EmptyState, KpiGrid, Meter, MiniStat, Panel, PanelHeader, Section, Segmented, StatCard,
+  Avatar, EmptyState, Meter, Panel, PanelHeader, Section, Segmented,
   axisTick, chartTooltip, gridStroke, SERIES,
 } from "@/components/ui/dashboard"
 
@@ -29,7 +29,7 @@ interface RazorpayTotals { grossUSD: number; feeUSD: number; netUSD: number; dis
 interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoKeySet?: boolean; dodoError?: string | null; dodo?: DodoTotals | null; razorpay?: RazorpayTotals | null }
 export interface RevenueStats {
   paid: number; total: number
-  mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number
+  mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number; mrrRazorpayUSD?: number
 }
 
 const SOURCES: { id: Source; label: string; color: string }[] = [
@@ -98,10 +98,8 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
   const sumBy = (xs: Charge[], k: "grossUSD" | "taxUSD" | "feeUSD" | "discountUSD") => xs.reduce((a, c) => a + (c[k] ?? 0), 0)
   const totalAll = sum(charges)
   const grossAll = sumBy(charges, "grossUSD")
-  const deductionsAll = sumBy(charges, "taxUSD") + sumBy(charges, "feeUSD")
     const dodo = data?.dodo ?? null
   const rzp = data?.razorpay ?? null
-  const codes = Object.entries(inRangeCodes(charges)).sort((a, b) => b[1].n - a[1].n)
   const rangeTotal = sum(inRange)
   const prevTotal = sum(inPrev)
   const before = sum(withDay.filter((c) => c.day < from))
@@ -133,6 +131,32 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
   const mrr = stats?.mrrCombinedUSD ?? 0
   const paid = stats?.paid ?? 0
   const arpu = paid > 0 ? mrr / paid : 0
+  // Where the money went in the range: customers paid → tax, each processor's fees, what you keep.
+  const rangeCodes = Object.entries(inRangeCodes(inRange)).sort((a, b) => b[1].n - a[1].n)
+  const flow = useMemo(() => {
+    const NOTES: Record<Source, string> = {
+      web: "real tax & fees", razorpay: "real fees, incl. GST", play: "15% store fee", apple: "30% store fee",
+    }
+    const rows = SOURCES.map((s) => {
+      const xs = inRange.filter((c) => c.source === s.id)
+      const gross = sumBy(xs, "grossUSD"), tax = sumBy(xs, "taxUSD"), fee = sumBy(xs, "feeUSD")
+      return { id: s.id, n: xs.length, gross, tax, fee, net: sum(xs), note: NOTES[s.id] }
+    }).filter((r) => r.n > 0)
+    const gross = rows.reduce((a, r) => a + r.gross, 0)
+    const tax = rows.reduce((a, r) => a + r.tax, 0)
+    const fee = rows.reduce((a, r) => a + r.fee, 0)
+    const net = rows.reduce((a, r) => a + r.net, 0)
+    const storeFee = rows.filter((r) => r.id === "play" || r.id === "apple").reduce((a, r) => a + r.fee, 0)
+    const parts = [
+      { id: "net", label: "You keep", value: net, color: "var(--chart-1)" },
+      { id: "tax", label: "Tax", value: tax, color: "var(--muted-foreground)" },
+      { id: "dodo", label: "Dodo fees", value: rows.find((r) => r.id === "web")?.fee ?? 0, color: "var(--chart-3)" },
+      { id: "razorpay", label: "Razorpay fees", value: rows.find((r) => r.id === "razorpay")?.fee ?? 0, color: "var(--chart-5)" },
+      { id: "store", label: "App store fees", value: storeFee, color: "var(--chart-2)" },
+    ].filter((p) => p.value > 0 || p.id === "net")
+    return { rows, parts, gross, tax, fee, net, discount: sumBy(inRange, "discountUSD") }
+  }, [inRange]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const rangeLabel = preset === "all" ? "All time" : preset === "custom" ? `${bucketLabel(from, "day")} – ${bucketLabel(to, "day")}` : `Last ${preset.replace("m", " months").replace("d", " days")}`
 
   const txns = [...inRange].reverse()
@@ -164,58 +188,134 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
         </div>
       </div>
 
-      <KpiGrid>
-        <StatCard label="Total received (net)" value={isLoading ? "—" : usd(totalAll)} icon={Wallet}
-          footnote={`Customers paid ${usd(grossAll)} · −${usd(deductionsAll)} tax & fees · ${charges.length} payments since ${bucketLabel(firstDay, "day")}`} />
-        <StatCard label={`Received · ${rangeLabel}`} value={isLoading ? "—" : usd(rangeTotal)} icon={DollarSign}
-          delta={change === null ? undefined : `${change >= 0 ? "+" : ""}${change.toFixed(0)}%`} deltaTone={change === null ? "neutral" : change >= 0 ? "positive" : "negative"}
-          footnote={`vs ${usd(prevTotal)} the ${spanDays} days before`} />
-        <StatCard label="Combined MRR" value={usd(mrr)} icon={Repeat}
-          footnote={`Website ${usd(stats?.mrrWebUSD ?? 0, 0)} · App ${usd(stats?.mrrAppUSD ?? 0, 0)} · USD`} />
-        <StatCard label="Combined ARR" value={usd(mrr * 12, 0)} icon={TrendingUp}
-          footnote={`MRR × 12 · ARPU ${usd(arpu)} / mo`} />
-      </KpiGrid>
-
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <MiniStat label="Paying subscribers" value={paid.toLocaleString()} hint={`${stats?.webPaying ?? 0} on website`} />
-        <MiniStat label="New subscriptions" value={newSubs.toLocaleString()} hint={rangeLabel} />
-        <MiniStat label="Renewals" value={renewals.toLocaleString()} hint={rangeLabel} />
-        <MiniStat label="Avg net payment" value={usd(inRange.length ? rangeTotal / inRange.length : 0)} hint={`${inRange.length} payments`} />
-        <MiniStat label="Net margin (est.)" value={usd(netMargin)} dot={netMargin >= 0 ? "bg-success" : "bg-destructive"} hint="MRR after fees, infra, runs" />
-      </div>
-
-      {!isLoading && data && !data.dodoConnected && (
-        <div className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-[13px]">
-          <span className="font-medium">Website amounts are approximate.</span>{" "}
-          <span className="text-muted-foreground">
-            {data.dodoKeySet
-              ? <>Dodo didn&apos;t answer{data.dodoError ? ` (${data.dodoError})` : ""}, so these come from webhooks, before discounts, tax and Dodo fees. Refresh in a minute.</>
-              : <>They come from webhooks, before discounts, tax and Dodo fees. Add <code className="rounded bg-muted px-1">DODO_PAYMENTS_API_KEY</code> to this dashboard&apos;s Vercel env to show exactly what you receive.</>}
-          </span>
+      <Panel className="px-5 py-6 sm:px-7 sm:py-7">
+        {/* Headline: recurring revenue, big. Everything else is a supporting line. */}
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-10">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <Hero label="Monthly recurring revenue" value={isLoading && !stats ? "—" : usd(mrr, 0)}
+              line={<>Website {usd(stats?.mrrWebUSD ?? 0, 0)}{(stats?.mrrRazorpayUSD ?? 0) > 0 && <> (Razorpay {usd(stats?.mrrRazorpayUSD ?? 0, 0)})</>} · App {usd(stats?.mrrAppUSD ?? 0, 0)}</>} />
+            <Hero label="Annual run rate" value={isLoading && !stats ? "—" : usd(mrr * 12, 0)}
+              line={<>MRR × 12 · ARPU {usd(arpu)} / mo · {paid.toLocaleString()} paying ({stats?.webPaying ?? 0} on website)</>} />
+          </div>
+          <div className="flex flex-col justify-end gap-1 lg:border-l lg:border-border/60 lg:pl-10">
+            <span className="text-[13px] text-muted-foreground">Received · {rangeLabel}</span>
+            <div className="flex items-baseline gap-2.5">
+              <span className="num text-[34px] font-semibold leading-none tracking-tight">{isLoading ? "—" : usd(rangeTotal)}</span>
+              {change !== null && (
+                <span className={`num rounded-full px-2 py-0.5 text-[12px] font-medium ${change >= 0 ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive"}`}>
+                  {change >= 0 ? "+" : ""}{change.toFixed(0)}%
+                </span>
+              )}
+            </div>
+            <span className="text-[12.5px] text-muted-foreground">vs {usd(prevTotal)} the {spanDays} days before · net, after tax and fees</span>
+            <span className="mt-3 text-[12.5px] text-muted-foreground">
+              All time <span className="num font-medium text-foreground">{usd(totalAll)}</span> net from {usd(grossAll)} paid · {charges.length} payments since {bucketLabel(firstDay, "day")}
+            </span>
+          </div>
         </div>
-      )}
 
-      {dodo && (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
-          <MiniStat label="Dodo · customers paid" value={usd(dodo.grossUSD)} hint="incl. tax, after discounts" />
-          <MiniStat label="Discounts given" value={usd(dodo.discountUSD)} dot="bg-warning" hint={codes.length ? codes.slice(0, 3).map(([c, v]) => `${c}×${v.n}`).join(" · ") : "no codes used"} />
-          <MiniStat label="Tax (Dodo collects)" value={usd(dodo.taxUSD)} dot="bg-destructive" hint="remitted by Dodo" />
-          <MiniStat label="Dodo fees" value={usd(dodo.feeUSD)} dot="bg-destructive" hint={`${dodo.grossUSD > 0 ? ((dodo.feeUSD / dodo.grossUSD) * 100).toFixed(1) : 0}% of paid`} />
-          <MiniStat label="You receive (net)" value={usd(dodo.netUSD)} dot="bg-success" hint="paid − tax − fees" />
-          <MiniStat label="Paid out · in balance" value={`${usd(dodo.paidOutUSD, 0)} · ${usd(dodo.balanceUSD, 0)}`} hint={`${dodo.payouts.length} payout${dodo.payouts.length === 1 ? "" : "s"} · $${dodo.payoutFeesUSD.toFixed(0)} payout fees`} />
+        {/* Where the money went, for the selected range: every deduction, by processor. */}
+        <div className="mt-8 border-t border-border/60 pt-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-[15px] font-semibold">Where the money went <span className="font-normal text-muted-foreground">· {rangeLabel}</span></h3>
+            <span className="text-[13px] text-muted-foreground">Customers paid <span className="num font-medium text-foreground">{usd(flow.gross)}</span></span>
+          </div>
+          {flow.gross > 0 ? (
+            <>
+              <div className="mt-3 flex h-3 w-full gap-[2px] overflow-hidden rounded-full" role="img"
+                aria-label={flow.parts.map((s) => `${s.label} ${usd(s.value)}`).join(", ")}>
+                {flow.parts.filter((s) => s.value > 0).map((s) => (
+                  <div key={s.id} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(s.value / flow.gross) * 100}%`, background: s.color, minWidth: 3 }}
+                    title={`${s.label}: ${usd(s.value)} (${((s.value / flow.gross) * 100).toFixed(1)}%)`} />
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[12.5px]">
+                {flow.parts.map((s) => (
+                  <span key={s.id} className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-[3px]" style={{ background: s.color }} />
+                    <span className="text-muted-foreground">{s.label}</span>
+                    <span className="num font-medium">{usd(s.value)}</span>
+                    <span className="num text-muted-foreground">{((s.value / flow.gross) * 100).toFixed(1)}%</span>
+                  </span>
+                ))}
+              </div>
+
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full min-w-[560px] text-[13px]">
+                  <thead>
+                    <tr className="text-left text-[11.5px] uppercase tracking-wide text-muted-foreground">
+                      <th className="pb-2 font-medium">Processor</th>
+                      <th className="pb-2 text-right font-medium">Payments</th>
+                      <th className="pb-2 text-right font-medium">Customers paid</th>
+                      <th className="pb-2 text-right font-medium">Tax</th>
+                      <th className="pb-2 text-right font-medium">Fees</th>
+                      <th className="pb-2 text-right font-medium">You keep</th>
+                    </tr>
+                  </thead>
+                  <tbody className="num">
+                    {flow.rows.map((r) => (
+                      <tr key={r.id} className="border-t border-border/50">
+                        <td className="py-2 font-sans">
+                          <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: SOURCE_BY_ID[r.id].color }} />{SOURCE_BY_ID[r.id].label}</span>
+                          <span className="ml-4 text-[11.5px] text-muted-foreground">{r.note}</span>
+                        </td>
+                        <td className="py-2 text-right">{r.n}</td>
+                        <td className="py-2 text-right">{usd(r.gross)}</td>
+                        <td className="py-2 text-right text-muted-foreground">{r.tax > 0 ? `−${usd(r.tax)}` : "—"}</td>
+                        <td className="py-2 text-right text-muted-foreground">{r.fee > 0 ? `−${usd(r.fee)}` : "—"}<span className="ml-1 text-[11px]">{r.gross > 0 && r.fee > 0 ? `${((r.fee / r.gross) * 100).toFixed(1)}%` : ""}</span></td>
+                        <td className="py-2 text-right font-medium">{usd(r.net)}</td>
+                      </tr>
+                    ))}
+                    <tr className="border-t border-border font-medium">
+                      <td className="py-2 font-sans">Total</td>
+                      <td className="py-2 text-right">{flow.rows.reduce((a, r) => a + r.n, 0)}</td>
+                      <td className="py-2 text-right">{usd(flow.gross)}</td>
+                      <td className="py-2 text-right">{flow.tax > 0 ? `−${usd(flow.tax)}` : "—"}</td>
+                      <td className="py-2 text-right">{flow.fee > 0 ? `−${usd(flow.fee)}` : "—"}</td>
+                      <td className="py-2 text-right">{usd(flow.net)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : <p className="mt-3 text-[13px] text-muted-foreground">No payments in this range.</p>}
+
+          <ul className="mt-4 space-y-1 text-[12.5px] text-muted-foreground">
+            <li>
+              Discounts given <span className="num font-medium text-foreground">{usd(flow.discount)}</span> — already off the price, so not in &ldquo;customers paid&rdquo;
+              {rangeCodes.length > 0 && <> · {rangeCodes.slice(0, 4).map(([c, v]) => `${c} ×${v.n}`).join(" · ")}</>}
+            </li>
+            {dodo && (
+              <li>
+                Dodo payouts (all time): <span className="num font-medium text-foreground">{usd(dodo.paidOutUSD, 0)}</span> paid out to you · <span className="num font-medium text-foreground">{usd(dodo.balanceUSD, 0)}</span> still in your Dodo balance · {dodo.payouts.length} payout{dodo.payouts.length === 1 ? "" : "s"}, {usd(dodo.payoutFeesUSD, 0)} payout fees
+              </li>
+            )}
+            {rzp && rzp.payments > 0 && (
+              <li>Razorpay (all time): {rzp.payments} payment{rzp.payments === 1 ? "" : "s"}, {usd(rzp.grossUSD)} paid, −{usd(rzp.feeUSD)} fees (incl. GST on the fee){rzp.refundedUSD > 0 ? `, −${usd(rzp.refundedUSD)} refunded` : ""} · settled to your bank by Razorpay</li>
+            )}
+            <li>Store fees: Google Play 15% and App Store 30% are applied as standard rates; Dodo and Razorpay fees are the real amounts per payment.</li>
+          </ul>
+          {!isLoading && data && !data.dodoConnected && (
+            <p className="mt-3 rounded-lg bg-warning/8 px-3 py-2 text-[12.5px]">
+              <span className="font-medium">Dodo amounts are approximate.</span>{" "}
+              <span className="text-muted-foreground">
+                {data.dodoKeySet
+                  ? <>Dodo didn&apos;t answer{data.dodoError ? ` (${data.dodoError})` : ""}, so they come from webhooks, before discounts, tax and fees. Refresh in a minute.</>
+                  : <>They come from webhooks, before discounts, tax and fees. Add <code className="rounded bg-muted px-1">DODO_PAYMENTS_API_KEY</code> to this dashboard&apos;s Vercel env for exact amounts.</>}
+              </span>
+            </p>
+          )}
         </div>
-      )}
 
-      {rzp && rzp.payments > 0 && (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-          <MiniStat label="Razorpay · customers paid" value={usd(rzp.grossUSD)} hint={`${rzp.payments} payment${rzp.payments === 1 ? "" : "s"} · India · after refunds`} />
-          <MiniStat label="Discounts given" value={usd(rzp.discountUSD)} dot="bg-warning" hint="partner codes" />
-          <MiniStat label="Razorpay fees" value={usd(rzp.feeUSD)} dot="bg-destructive" hint={`${rzp.grossUSD > 0 ? ((rzp.feeUSD / rzp.grossUSD) * 100).toFixed(1) : 0}% of paid · incl. GST on fee`} />
-          <MiniStat label="Refunded" value={usd(rzp.refundedUSD)} dot="bg-destructive" />
-          <MiniStat label="You receive (net)" value={usd(rzp.netUSD)} dot="bg-success" hint="paid − fees" />
+        {/* Supporting numbers, one quiet row. */}
+        <div className="mt-6 grid grid-cols-2 gap-y-4 border-t border-border/60 pt-5 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-border/60">
+          <Fact label="Paying subscribers" value={paid.toLocaleString()} hint={`${stats?.webPaying ?? 0} on website`} />
+          <Fact label="New subscriptions" value={newSubs.toLocaleString()} hint={rangeLabel} />
+          <Fact label="Renewals" value={renewals.toLocaleString()} hint={rangeLabel} />
+          <Fact label="Avg net payment" value={usd(inRange.length ? rangeTotal / inRange.length : 0)} hint={`${inRange.length} payments`} />
+          <Fact label="Net margin (est.)" value={usd(netMargin)} tone={netMargin >= 0 ? "good" : "bad"} hint="MRR − store & payment fees − infra − runs" />
         </div>
-      )}
-
+      </Panel>
       <Panel>
         <PanelHeader
           title={mode === "period" ? "Revenue received (net)" : "Cumulative revenue"}
@@ -381,4 +481,26 @@ function inRangeCodes(charges: Charge[]) {
   const out: Record<string, { n: number; usd: number }> = {}
   for (const c of charges) if (c.discountCode) { out[c.discountCode] ??= { n: 0, usd: 0 }; out[c.discountCode].n++; out[c.discountCode].usd += c.discountUSD }
   return out
+}
+
+/** A headline number: small label, very large value, one quiet supporting line. */
+function Hero({ label, value, line }: { label: string; value: React.ReactNode; line: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <span className="text-[13px] text-muted-foreground">{label}</span>
+      <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em] sm:text-[52px]">{value}</span>
+      <span className="text-[12.5px] text-muted-foreground">{line}</span>
+    </div>
+  )
+}
+
+/** A supporting number in the quiet row under the headline. */
+function Fact({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: "good" | "bad" }) {
+  return (
+    <div className="flex flex-col gap-1 lg:px-5 lg:first:pl-0">
+      <span className="text-[12px] text-muted-foreground">{label}</span>
+      <span className={`num text-[20px] font-semibold leading-tight ${tone === "good" ? "text-success" : tone === "bad" ? "text-destructive" : ""}`}>{value}</span>
+      {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
+    </div>
+  )
 }

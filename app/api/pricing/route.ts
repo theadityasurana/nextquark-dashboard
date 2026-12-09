@@ -40,10 +40,11 @@ async function load(): Promise<Response> {
   type WebSub = { user_id: string; dodo_subscription_id: string | null; status: string; provider?: string | null; period?: string | null; recurring_amount?: number | null }
   const RZP_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, biweekly: 14 / 30.44 }
   const webMonthlyUSD = new Map<string, number>()
+  const rzpUsers = new Set<string>()
   for (const w of (webSubsRes.data ?? []) as WebSub[]) {
     if (!["active", "on_hold"].includes(w.status)) continue
     if (w.provider === "razorpay") {
-      if (w.recurring_amount && w.period && RZP_MONTHS[w.period]) webMonthlyUSD.set(w.user_id, toUSD(w.recurring_amount / 100, "INR") / RZP_MONTHS[w.period])
+      if (w.recurring_amount && w.period && RZP_MONTHS[w.period]) { webMonthlyUSD.set(w.user_id, toUSD(w.recurring_amount / 100, "INR") / RZP_MONTHS[w.period]); rzpUsers.add(w.user_id) }
       continue
     }
     const sub = w.dodo_subscription_id ? dodo.subs.get(w.dodo_subscription_id) : undefined
@@ -59,7 +60,7 @@ async function load(): Promise<Response> {
   let monthlyCount = 0, quarterlyCount = 0, lapsed = 0, cancelledInTerm = 0
   let mrrUSD = 0, mrrINR = 0
   // Combined MRR in USD: actual Dodo/Razorpay amount for website subscribers, list price otherwise.
-  let mrrWebUSD = 0, mrrAppUSD = 0, webPaying = 0
+  let mrrWebUSD = 0, mrrAppUSD = 0, webPaying = 0, mrrRazorpayUSD = 0
 
   for (const row of profileRows) {
     const state = subscriptionState(row)
@@ -72,7 +73,7 @@ async function load(): Promise<Response> {
     if (region === "IN") { inCounts[plan]++; mrrINR += monthlyRevenue(row) }
     else { intlCounts[plan]++; mrrUSD += monthlyRevenue(row) }
     const web = webMonthlyUSD.get(row.id)
-    if (web !== undefined) { mrrWebUSD += web; webPaying++ }
+    if (web !== undefined) { mrrWebUSD += web; webPaying++; if (rzpUsers.has(row.id)) mrrRazorpayUSD += web }
     else mrrAppUSD += toUSD(monthlyRevenue(row), region === "IN" ? "INR" : "USD")
     if (periodOf(row) === "quarterly") quarterlyCount++
     else monthlyCount++
@@ -97,6 +98,7 @@ async function load(): Promise<Response> {
     mrrCombinedUSD: Math.round((mrrWebUSD + mrrAppUSD) * 100) / 100,
     mrrWebUSD: Math.round(mrrWebUSD * 100) / 100,
     mrrAppUSD: Math.round(mrrAppUSD * 100) / 100,
+    mrrRazorpayUSD: Math.round(mrrRazorpayUSD * 100) / 100,
     webPaying,
   })
 }
