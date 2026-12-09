@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { dateInIst, startOfTodayIst } from "@/lib/ist"
 import { NextResponse } from "next/server"
 import { loadDodoAttempts } from "@/lib/dodo"
+import { loadRazorpayAttempts } from "@/lib/razorpay-web"
 
 /**
  * Website funnel events (irisjobs.live → web_funnel_events, written by /api/event):
@@ -20,7 +21,7 @@ export type FunnelPayload = {
   events: Record<string, FunnelStat>
   bySource: Record<string, { source: string; total: number; people: number }[]>
   daily: Record<string, string | number>[]
-  /** People sent to the Dodo payment page in the range who then paid (Dodo: a successful payment after it). */
+  /** People sent to the payment step in the range who then paid (a successful Dodo or Razorpay payment after it). */
   checkoutPaid: number
   since: string | null
   error: string | null
@@ -68,13 +69,14 @@ async function load(request: Request) {
       daily.set(day, d)
     }
     for (const [ev, set] of people) events[ev].people = set.size
-    // Paid after reaching the Dodo page: a successful Dodo payment at or after their first visit in the range.
+    // Paid after reaching the payment step: a successful Dodo or Razorpay payment at or after their first visit in the range.
     const firstStart = new Map<string, number>()
     for (const r of rows) if (r.event === "checkout_start" && r.user_id && !firstStart.has(r.user_id)) firstStart.set(r.user_id, Date.parse(r.created_at))
     let checkoutPaid = 0
     if (firstStart.size) {
       const paid = new Set<string>()
-      for (const a of await loadDodoAttempts().catch(() => [])) {
+      const [dodoA, rzpA] = await Promise.all([loadDodoAttempts().catch(() => []), loadRazorpayAttempts(supabase)])
+      for (const a of [...dodoA, ...rzpA]) {
         const t = a.userId ? firstStart.get(a.userId) : undefined
         if (a.status === "succeeded" && t !== undefined && Date.parse(a.at) >= t) paid.add(a.userId!)
       }

@@ -82,8 +82,8 @@ function Referrals() {
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <CardTitle className="text-base">Leaderboard</CardTitle>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            {data?.updatedAt && <span>Dodo data as of {istString(data.updatedAt)}</span>}
-            <Button size="sm" variant="outline" disabled={loading} onClick={() => void load(true)}><RefreshCw className="h-3.5 w-3.5 mr-1" />Refresh from Dodo</Button>
+            {data?.updatedAt && <span>Dodo + Razorpay sales as of {istString(data.updatedAt)}</span>}
+            <Button size="sm" variant="outline" disabled={loading} onClick={() => void load(true)}><RefreshCw className="h-3.5 w-3.5 mr-1" />Refresh sales</Button>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto">

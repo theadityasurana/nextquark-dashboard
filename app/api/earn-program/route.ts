@@ -5,7 +5,7 @@ import { NextResponse } from "next/server"
 
 /**
  * Share & Earn (irisjobs.live/app/earn): who opened it, who shared, whose links got clicked,
- * who joined with their code and who paid (website Dodo payments), and the 20% owed to each sharer.
+ * who joined with their code and who paid (website Dodo and Razorpay payments), and the 20% owed to each sharer.
  * Events come from web_funnel_events (earn_nav_click, earn_view, earn_onboarded, earn_share,
  * earn_payout_saved, ref_link_click, sheet_link_click); answers and payout details from
  * web_earn_profiles. ?range=all for everything, otherwise the last 30 days for the funnel
@@ -136,6 +136,13 @@ async function load(request: Request) {
       .eq("event_type", "payment.succeeded").in("user_id", c)
     if (error) throw new Error(error.message)
     pays.push(...((data ?? []) as unknown as typeof pays))
+    // Razorpay website payments (India, from 10 Dec 2026), less any partial refund.
+    const rzp = await supabase.from("web_razorpay_payments")
+      .select("user_id, amount, amount_refunded, currency").in("status", ["captured", "partially_refunded"]).in("user_id", c)
+    if (rzp.error) console.error("web_razorpay_payments:", rzp.error.message)
+    for (const r of (rzp.data ?? []) as { user_id: string; amount: number; amount_refunded: number | null; currency: string }[]) {
+      pays.push({ user_id: r.user_id, amount: String(Math.max(0, r.amount - (r.amount_refunded ?? 0))), currency: r.currency || "INR" })
+    }
   }
   const paysBy = new Map<string, typeof pays>()
   for (const p of pays) paysBy.set(p.user_id, [...(paysBy.get(p.user_id) ?? []), p])

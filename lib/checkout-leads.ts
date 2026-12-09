@@ -1,25 +1,29 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { formatPhone, whatsappLink, type FormattedPhone } from "@/lib/outreach"
 import { loadDodoAttempts, type DodoAttempt } from "@/lib/dodo"
+import { loadRazorpayAttempts } from "@/lib/razorpay-web"
 import { regionOf } from "@/lib/international"
 import { planLabel, type CheckoutLead, type Touch } from "@/lib/checkout-shared"
 
 /**
- * Sales & Outreach → Checkout: everyone who reached the Dodo payment page on irisjobs.live.
- * Two sources, merged per person:
+ * Sales & Outreach → Checkout: everyone who reached the payment step on irisjobs.live (the
+ * Dodo payment page, or the Razorpay pop-up for buyers in India). Sources, merged per person:
  *  - web_funnel_events 'checkout_start': written by the website each time it sends someone
  *    to Dodo (since 7 Dec 2026), including people who closed the page without trying to pay;
- *  - Dodo's own payment list: every attempt (paid, failed, left unfinished) since launch.
+ *  - Dodo's own payment list: every attempt (paid, failed, left unfinished) since launch;
+ *  - web_razorpay_payments: every Razorpay attempt (paid or failed) since 10 Dec 2026.
  * "Paid" means a successful payment at or after their latest visit to the payment page.
  */
 export type { CheckoutLead, CheckoutStatus } from "@/lib/checkout-shared"
 
 
 export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ leads: CheckoutLead[]; trackingSince: string }> {
-  const [eventsRes, attempts] = await Promise.all([
+  const [eventsRes, dodoAttempts, rzpAttempts] = await Promise.all([
     supabase.from("web_funnel_events").select("user_id, created_at, source").eq("event", "checkout_start").not("user_id", "is", null).order("created_at", { ascending: false }).limit(20000),
     loadDodoAttempts().catch((e) => { console.error("Dodo attempts failed:", e); return [] as DodoAttempt[] }),
+    loadRazorpayAttempts(supabase),
   ])
+  const attempts: DodoAttempt[] = [...dodoAttempts, ...rzpAttempts]
   if (eventsRes.error) throw new Error(eventsRes.error.message)
 
   const touches = new Map<string, Touch[]>()

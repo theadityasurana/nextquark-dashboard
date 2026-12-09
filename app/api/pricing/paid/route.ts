@@ -27,10 +27,11 @@ async function load(): Promise<Response> {
     if (data.length < PAGE) break
   }
 
-  // Website Trial subscribers are mirrored as starter in profiles: show them as Trial, billed via Dodo.
+  // Website Trial subscribers are mirrored as starter in profiles: show them as Trial, billed on the website.
   const [trialIds, webSubs] = await Promise.all([
     webTrialUserIds(supabase),
-    supabase.from("web_subscriptions").select("user_id").then(({ data }) => new Set(((data ?? []) as { user_id: string }[]).map((w) => w.user_id))),
+    // user → website processor ("dodo" | "razorpay").
+    supabase.from("web_subscriptions").select("user_id, provider").then(({ data }) => new Map(((data ?? []) as { user_id: string; provider?: string | null }[]).map((w) => [w.user_id, w.provider ?? "dodo"]))),
   ])
   for (const r of rows) if (trialIds.has(r.id)) { r.subscription_plan = "trial"; r.billing_period = "monthly" }
 
@@ -46,7 +47,8 @@ async function load(): Promise<Response> {
     subscription_end_date: r.subscription_end_date,
     billing_period: periodOf(r),
     region: regionOf(r),
-    platform: webSubs.has(r.id) ? "web" : r.google_play_purchase_token ? "android" : r.razorpay_subscription_id ? "razorpay" : null,
+    // web = website via Dodo, razorpay = website via Razorpay (India). The app doesn't use Razorpay.
+    platform: webSubs.has(r.id) ? (webSubs.get(r.id) === "razorpay" ? "razorpay" : "web") : r.google_play_purchase_token ? "android" : null,
     monthly_revenue: monthlyRevenue(r),
   })))
 }

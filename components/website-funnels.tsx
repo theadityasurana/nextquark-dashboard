@@ -110,8 +110,8 @@ export function WebsiteFunnels({ refreshKey, range }: { refreshKey: number; rang
           { name: "Saw the upgrade page", ...get("upgrade_view") },
           { name: `Clicked "Get started for ₹4"`, ...get("upgrade_cta_click"), note: "Shows $0.02 outside India" },
           { name: "Reached the plans page from it", people: plansFromUpgrade.people, total: plansFromUpgrade.total },
-          { name: "Went to the Dodo payment page", ...get("checkout_start"), note: "From the plans page, any way in · see Sales & Outreach → Checkout" },
-          { name: "Paid", people: data?.checkoutPaid ?? 0, total: data?.checkoutPaid ?? 0, note: "Successful Dodo payment after reaching it" },
+          { name: "Went to the payment step", ...get("checkout_start"), note: "From the plans page, any way in · see Sales & Outreach → Checkout" },
+          { name: "Paid", people: data?.checkoutPaid ?? 0, total: data?.checkoutPaid ?? 0, note: "Successful Dodo or Razorpay payment after reaching it" },
         ]} />
       </Panel>
 
@@ -128,7 +128,7 @@ export function WebsiteFunnels({ refreshKey, range }: { refreshKey: number; rang
               <Bar dataKey="exit_popup_click" name="Popup clicks" fill={SERIES[0]} radius={[3, 3, 0, 0]} />
               <Bar dataKey="job_lists_view" name="Job lists page views" fill={SERIES[1]} radius={[3, 3, 0, 0]} />
               <Bar dataKey="upgrade_cta_click" name={`"Get started" clicks`} fill={SERIES[2]} radius={[3, 3, 0, 0]} />
-              <Bar dataKey="checkout_start" name="Sent to Dodo" fill={SERIES[3]} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="checkout_start" name="Sent to payment" fill={SERIES[3]} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -33,13 +33,21 @@ async function load(): Promise<Response> {
   const [totalUsers, rawRows, trialIds, dodo, webSubsRes] = await Promise.all([
     getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase),
     loadDodo(supabase),
-    supabase.from("web_subscriptions").select("user_id, dodo_subscription_id, status"),
+    supabase.from("web_subscriptions").select("user_id, dodo_subscription_id, status, provider, period, recurring_amount"),
   ])
-  // What each website subscriber really pays per month (Dodo localizes prices).
+  // What each website subscriber really pays per month: Dodo's localized amount, or the
+  // Razorpay plan amount (paise, after any partner code) for buyers in India.
+  type WebSub = { user_id: string; dodo_subscription_id: string | null; status: string; provider?: string | null; period?: string | null; recurring_amount?: number | null }
+  const RZP_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, biweekly: 14 / 30.44 }
   const webMonthlyUSD = new Map<string, number>()
-  for (const w of (webSubsRes.data ?? []) as { user_id: string; dodo_subscription_id: string | null; status: string }[]) {
+  for (const w of (webSubsRes.data ?? []) as WebSub[]) {
+    if (!["active", "on_hold"].includes(w.status)) continue
+    if (w.provider === "razorpay") {
+      if (w.recurring_amount && w.period && RZP_MONTHS[w.period]) webMonthlyUSD.set(w.user_id, toUSD(w.recurring_amount / 100, "INR") / RZP_MONTHS[w.period])
+      continue
+    }
     const sub = w.dodo_subscription_id ? dodo.subs.get(w.dodo_subscription_id) : undefined
-    if (sub && ["active", "on_hold"].includes(w.status)) webMonthlyUSD.set(w.user_id, sub.monthlyUSD)
+    if (sub) webMonthlyUSD.set(w.user_id, sub.monthlyUSD)
   }
   // Website Trial subscribers are mirrored into profiles as starter; count them as Trial.
   const profileRows = rawRows.map((r) => (trialIds.has(r.id) ? { ...r, subscription_plan: "trial", billing_period: "monthly" } : r))
@@ -50,7 +58,7 @@ async function load(): Promise<Response> {
   const intlCounts = zero()
   let monthlyCount = 0, quarterlyCount = 0, lapsed = 0, cancelledInTerm = 0
   let mrrUSD = 0, mrrINR = 0
-  // Combined MRR in USD: actual Dodo amount for website subscribers, list price otherwise.
+  // Combined MRR in USD: actual Dodo/Razorpay amount for website subscribers, list price otherwise.
   let mrrWebUSD = 0, mrrAppUSD = 0, webPaying = 0
 
   for (const row of profileRows) {

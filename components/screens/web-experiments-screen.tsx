@@ -174,7 +174,7 @@ function Experiments() {
                   ))}
                 </TableBody>
               </Table>
-              <p className="mt-3 text-xs text-muted-foreground">Paid = first website plan purchase (Dodo) after joining the test. Purchases inside the mobile app aren't counted. Give each run at least 2–3 weeks before deciding.</p>
+              <p className="mt-3 text-xs text-muted-foreground">Paid = first website plan purchase (Dodo or Razorpay) after joining the test. Purchases inside the mobile app aren't counted. Give each run at least 2–3 weeks before deciding.</p>
             </CardContent>
           </Card>
         )

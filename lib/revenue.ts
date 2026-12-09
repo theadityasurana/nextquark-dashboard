@@ -1,12 +1,16 @@
-// Money actually collected, in one USD ledger, from the three places charges land:
+// Money actually collected, in one USD ledger, from the places charges land:
 //
+//  • Website (Razorpay) — web_razorpay_payments: buyers in India from 10 Dec 2026 (anyone who
+//                       paid through Dodo before stays on Dodo). Exact amount, Razorpay fee
+//                       and refunds per payment, in paise.
 //  • Website (Dodo)   — web_billing_events: every `subscription.renewed` webhook is one
 //                       charge (Dodo also sends one for the first payment). Amount is
 //                       recurring_pre_tax_amount in minor units, in the buyer's currency
 //                       (Dodo localizes prices, so it is often below list price).
 //  • App              — payment_history rows with status = completed. The app writes one
-//                       per purchase (Google Play or Razorpay; the store is read from the
+//                       per purchase (Google Play or the App Store; the store is read from the
 //                       profile). The currency column says USD but IN rows hold rupees.
+//                       (The app does not use Razorpay.)
 //  • Play renewals    — Play renewals write no row, so a billing period with no recorded
 //                       payment is ESTIMATED from start date, period and list price.
 //
@@ -15,6 +19,7 @@
 
 import { PLAN_BY_ID, planOf, periodOf, regionOf, type PlanId } from "@/lib/plans"
 import { dodoConfigured, loadDodoSummary, type DodoSummary } from "@/lib/dodo"
+import { loadRazorpayPayments, type RazorpayPaymentRow } from "@/lib/razorpay-web"
 
 export const USD_PER: Record<string, number> = {
   USD: 1, INR: 1 / 88, GBP: 1.33, EUR: 1.16, CAD: 0.72, AUD: 0.66, SGD: 0.77, AED: 0.272,
@@ -25,7 +30,8 @@ export function toUSD(amount: number, currency: string): number {
   return amount * (USD_PER[currency.toUpperCase()] ?? 1)
 }
 
-export type ChargeSource = "web" | "razorpay" | "play"
+/** web = website via Dodo, razorpay = website via Razorpay, play / apple = the mobile app stores. */
+export type ChargeSource = "web" | "razorpay" | "play" | "apple"
 
 export interface Charge {
   id: string
@@ -145,7 +151,7 @@ export async function loadAppPayments(db: Db, playUsers: Set<string>): Promise<C
       id: `app_${r.id}`,
       at: r.created_at,
       userId: r.user_id,
-      source: play ? "play" : "razorpay",
+      source: play ? "play" : "apple",
       plan: planOf({ subscription_plan: r.subscription_plan, subscription_type: "premium" }),
       kind: seen.has(r.user_id) ? "renewal" : "new",
       amount, currency,
@@ -227,18 +233,50 @@ async function dodoCharges(db: Db, dodo: DodoSummary): Promise<Charge[]> {
   })
 }
 
-/** Every charge we know of, oldest first. Website amounts come from Dodo when a key is set. */
-export async function loadLedger(db: Db): Promise<{ charges: Charge[]; dodoSubs: Map<string, DodoSub>; dodo: DodoSummary | null; dodoError: string | null }> {
+/** Pure: website charges taken through Razorpay. Failed attempts and full refunds are not money in. */
+export function razorpayCharges(rows: RazorpayPaymentRow[]): Charge[] {
+  return rows.filter((r) => r.status === "captured" || r.status === "partially_refunded").map((r) => {
+    const currency = (r.currency || "INR").toUpperCase()
+    const amount = Math.max(0, (r.amount ?? 0) - (r.amount_refunded ?? 0)) / 100
+    const gross = toUSD(amount, currency)
+    const fee = r.fee == null ? 0 : toUSD(r.fee / 100, currency)
+    const pct = Number(r.discount_percent) || 0
+    const discount = pct > 0 && pct < 100 ? toUSD((r.amount ?? 0) / 100 / (1 - pct / 100) - (r.amount ?? 0) / 100, currency) : 0
+    const plan = r.kind !== "subscription" ? null
+      : r.plan === "trial" ? ("trial" as PlanId)
+      : planOf({ subscription_plan: r.plan, subscription_type: "premium" })
+    return {
+      id: r.payment_id, at: r.created_at, userId: r.user_id, source: "razorpay" as const, plan,
+      kind: r.charge_type === "renewal" ? "renewal" as const : "new" as const,
+      amount, currency, usd: gross - fee, grossUSD: gross, taxUSD: 0, feeUSD: fee,
+      discountUSD: discount, discountCode: r.promo_code, exact: r.fee != null, estimated: false,
+      customerEmail: r.email, customerName: null,
+    }
+  })
+}
+
+export interface RazorpayTotals { grossUSD: number; feeUSD: number; netUSD: number; discountUSD: number; refundedUSD: number; payments: number }
+
+export function razorpayTotals(rows: RazorpayPaymentRow[], charges: Charge[]): RazorpayTotals {
+  const sum = (k: "grossUSD" | "feeUSD" | "usd" | "discountUSD") => charges.reduce((a, c) => a + c[k], 0)
+  const refundedUSD = rows.reduce((a, r) => a + (r.amount_refunded ? toUSD(r.amount_refunded / 100, r.currency || "INR") : 0), 0)
+  return { grossUSD: sum("grossUSD"), feeUSD: sum("feeUSD"), netUSD: sum("usd"), discountUSD: sum("discountUSD"), refundedUSD, payments: charges.length }
+}
+
+/** Every charge we know of, oldest first. Dodo website amounts come from Dodo when a key is set. */
+export async function loadLedger(db: Db): Promise<{ charges: Charge[]; dodoSubs: Map<string, DodoSub>; dodo: DodoSummary | null; dodoError: string | null; razorpay: RazorpayTotals }> {
   const playRows = await loadPlayProfiles(db)
   const playUsers = new Set<string>(playRows.map((r) => r.id))
   let dodo: DodoSummary | null = null, dodoError: string | null = null
-  const [hooks, app] = await Promise.all([
+  const [hooks, app, rzpRows] = await Promise.all([
     loadDodo(db),
     loadAppPayments(db, playUsers),
+    loadRazorpayPayments(db),
     dodoConfigured() ? loadDodoSummary().then((d) => { dodo = d }, (e) => { dodoError = e instanceof Error ? e.message : String(e) }) : null,
   ])
   const web = dodo ? await dodoCharges(db, dodo) : hooks.charges
-  const charges = [...web, ...app, ...playEstimates(playRows, app)]
+  const rzp = razorpayCharges(rzpRows)
+  const charges = [...web, ...rzp, ...app, ...playEstimates(playRows, app)]
   charges.sort((a, b) => a.at.localeCompare(b.at))
-  return { charges, dodoSubs: hooks.subs, dodo, dodoError }
+  return { charges, dodoSubs: hooks.subs, dodo, dodoError, razorpay: razorpayTotals(rzpRows, rzp) }
 }

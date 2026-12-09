@@ -284,7 +284,7 @@ export function OutreachScreen() {
       />
 
       <div className="self-start">
-        <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "checkout", label: "Checkout (Dodo)" }, { value: "playbook", label: "Reply playbook" }]} />
+        <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "checkout", label: "Checkout" }, { value: "playbook", label: "Reply playbook" }]} />
       </div>
 
       {view === "playbook" ? (

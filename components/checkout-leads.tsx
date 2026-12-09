@@ -10,7 +10,7 @@ import { istString } from "@/lib/ist"
 import { planLabel, type CheckoutLead } from "@/lib/checkout-shared"
 
 /**
- * Sales & Outreach → Checkout: everyone who reached the Dodo payment page, so the ones who
+ * Sales & Outreach → Checkout: everyone who reached the payment step (Dodo page or Razorpay pop-up), so the ones who
  * didn't pay can be nudged over WhatsApp or email. "Contacted" is shared with the Contacts tab.
  */
 type Resp = { leads: CheckoutLead[]; trackingSince: string; error?: string }
@@ -58,7 +58,7 @@ function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => 
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[15px] font-semibold tracking-tight">{l.name}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`} title={l.lastAttemptStatus ? `Dodo status: ${l.lastAttemptStatus}` : undefined}>{s.label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`} title={l.lastAttemptStatus ? `Payment status: ${l.lastAttemptStatus}` : undefined}>{s.label}</span>
             {l.paidBefore && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">paid before</span>}
             {l.international && <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400">🌍 International</span>}
             <span className="text-[11px] text-muted-foreground" title={istString(l.lastAt)}>
@@ -154,7 +154,7 @@ export function CheckoutLeads() {
         </Button>
       </Toolbar>
       <p className="-mt-3 text-xs text-muted-foreground">
-        Everyone sent to the Dodo payment page. Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
+        Everyone sent to the payment step (Dodo page, or the Razorpay pop-up for buyers in India since 10 Dec 2026). Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
         (paid, failed, left unfinished) go back to launch. &quot;Contacted&quot; is shared with the Contacts tab.
       </p>
       {error && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{(error as Error).message}</div>}

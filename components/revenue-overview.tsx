@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dashboard"
 
 // ── Types ────────────────────────────────────────────────────────────────────
-type Source = "web" | "play" | "razorpay"
+type Source = "web" | "razorpay" | "play" | "apple"
 interface Charge {
   id: string; at: string; userId: string | null; source: Source; plan: string | null
   kind: "new" | "renewal"; amount: number; currency: string; usd: number; estimated: boolean
@@ -25,7 +25,8 @@ interface DodoTotals {
   grossUSD: number; taxUSD: number; feeUSD: number; netUSD: number; discountUSD: number
   paidOutUSD: number; payoutFeesUSD: number; balanceUSD: number; payouts: { at: string; amountUSD: number; status: string }[]
 }
-interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoKeySet?: boolean; dodoError?: string | null; dodo?: DodoTotals | null }
+interface RazorpayTotals { grossUSD: number; feeUSD: number; netUSD: number; discountUSD: number; refundedUSD: number; payments: number }
+interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoKeySet?: boolean; dodoError?: string | null; dodo?: DodoTotals | null; razorpay?: RazorpayTotals | null }
 export interface RevenueStats {
   paid: number; total: number
   mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number
@@ -33,8 +34,9 @@ export interface RevenueStats {
 
 const SOURCES: { id: Source; label: string; color: string }[] = [
   { id: "web", label: "Website · Dodo", color: SERIES[0] },
+  { id: "razorpay", label: "Website · Razorpay (India)", color: SERIES[3] },
   { id: "play", label: "Google Play", color: SERIES[1] },
-  { id: "razorpay", label: "Razorpay", color: SERIES[2] },
+  { id: "apple", label: "App Store", color: SERIES[2] },
 ]
 const SOURCE_BY_ID = Object.fromEntries(SOURCES.map((s) => [s.id, s])) as Record<Source, (typeof SOURCES)[number]>
 
@@ -98,6 +100,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
   const grossAll = sumBy(charges, "grossUSD")
   const deductionsAll = sumBy(charges, "taxUSD") + sumBy(charges, "feeUSD")
     const dodo = data?.dodo ?? null
+  const rzp = data?.razorpay ?? null
   const codes = Object.entries(inRangeCodes(charges)).sort((a, b) => b[1].n - a[1].n)
   const rangeTotal = sum(inRange)
   const prevTotal = sum(inPrev)
@@ -113,7 +116,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
       const b = bucketOf(d, grain)
       if (buckets[buckets.length - 1] !== b) buckets.push(b)
     }
-    const rows = new Map(buckets.map((b) => [b, { bucket: b, label: bucketLabel(b, grain), web: 0, play: 0, razorpay: 0, total: 0, count: 0, cumulative: 0 }]))
+    const rows = new Map(buckets.map((b) => [b, { bucket: b, label: bucketLabel(b, grain), web: 0, razorpay: 0, play: 0, apple: 0, total: 0, count: 0, cumulative: 0 }]))
     for (const c of inRange) {
       const r = rows.get(bucketOf(c.day, grain))
       if (!r) continue
@@ -200,6 +203,16 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
           <MiniStat label="Dodo fees" value={usd(dodo.feeUSD)} dot="bg-destructive" hint={`${dodo.grossUSD > 0 ? ((dodo.feeUSD / dodo.grossUSD) * 100).toFixed(1) : 0}% of paid`} />
           <MiniStat label="You receive (net)" value={usd(dodo.netUSD)} dot="bg-success" hint="paid − tax − fees" />
           <MiniStat label="Paid out · in balance" value={`${usd(dodo.paidOutUSD, 0)} · ${usd(dodo.balanceUSD, 0)}`} hint={`${dodo.payouts.length} payout${dodo.payouts.length === 1 ? "" : "s"} · $${dodo.payoutFeesUSD.toFixed(0)} payout fees`} />
+        </div>
+      )}
+
+      {rzp && rzp.payments > 0 && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <MiniStat label="Razorpay · customers paid" value={usd(rzp.grossUSD)} hint={`${rzp.payments} payment${rzp.payments === 1 ? "" : "s"} · India · after refunds`} />
+          <MiniStat label="Discounts given" value={usd(rzp.discountUSD)} dot="bg-warning" hint="partner codes" />
+          <MiniStat label="Razorpay fees" value={usd(rzp.feeUSD)} dot="bg-destructive" hint={`${rzp.grossUSD > 0 ? ((rzp.feeUSD / rzp.grossUSD) * 100).toFixed(1) : 0}% of paid · incl. GST on fee`} />
+          <MiniStat label="Refunded" value={usd(rzp.refundedUSD)} dot="bg-destructive" />
+          <MiniStat label="You receive (net)" value={usd(rzp.netUSD)} dot="bg-success" hint="paid − fees" />
         </div>
       )}
 

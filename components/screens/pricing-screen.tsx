@@ -171,10 +171,14 @@ export function PricingScreen() {
       .map((id) => ({ name: id.charAt(0).toUpperCase() + id.slice(1), value: planCounts[id] ?? 0, color: PC[id] })),
   ]
 
+  const dodoPaid = paying.filter((u) => u.platform === "web").length
+  const razorpayPaid = paying.filter((u) => u.platform === "razorpay").length
   const platformData = [
     { name: "Apple",  value: applePaid,  color: "#a78bfa" },
     { name: "Google", value: googlePaid, color: "#34d399" },
-    { name: "Other",  value: Math.max(0, paid - applePaid - googlePaid), color: "#6b7280" },
+    { name: "Website · Dodo", value: dodoPaid, color: "#60a5fa" },
+    { name: "Website · Razorpay", value: razorpayPaid, color: "#f59e0b" },
+    { name: "Other",  value: Math.max(0, paid - applePaid - googlePaid - dodoPaid - razorpayPaid), color: "#6b7280" },
   ].filter((d) => d.value > 0)
 
   const [region, setRegion] = useState<"INTL" | "IN">("INTL")

@@ -4,12 +4,12 @@ import { NextResponse } from "next/server"
 import { loadLedger, INR_PER_USD } from "@/lib/revenue"
 import { dodoConfigured } from "@/lib/dodo"
 
-// Every charge collected (website, app, estimated Play renewals) in USD, with
+// Every charge collected (website via Dodo and Razorpay, app stores, estimated Play renewals) in USD, with
 // who paid. The page filters and buckets it by date on the client.
 
 async function load(): Promise<Response> {
   const supabase = createAdminClient()
-  const { charges, dodo, dodoError } = await loadLedger(supabase)
+  const { charges, dodo, dodoError, razorpay } = await loadLedger(supabase)
 
   const ids = [...new Set(charges.map((c) => c.userId).filter(Boolean))] as string[]
   const people = new Map<string, { email: string | null; full_name: string | null }>()
@@ -27,6 +27,7 @@ async function load(): Promise<Response> {
       grossUSD: dodo.grossUSD, taxUSD: dodo.taxUSD, feeUSD: dodo.feeUSD, netUSD: dodo.netUSD, discountUSD: dodo.discountUSD,
       paidOutUSD: dodo.paidOutUSD, payoutFeesUSD: dodo.payoutFeesUSD, balanceUSD: dodo.balanceUSD, payouts: dodo.payouts,
     },
+    razorpay,
     charges: charges.map((c) => ({
       ...c,
       usd: Math.round(c.usd * 100) / 100,
