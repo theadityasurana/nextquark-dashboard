@@ -3,7 +3,7 @@ import type { PushSubscription } from 'web-push'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { loadAdminSubscriptions, sendAdminPush, type AdminPush } from '@/lib/admin-push'
 import {
-  fetchAdminEvents, healthNotification, signupNotification, upgradeNotification, type Health,
+  fetchAdminEvents, fetchNewPayments, healthNotification, paymentNotification, signupNotification, upgradeNotification, type Health,
 } from '@/lib/admin-events'
 import { GET as getSystemHealth } from '@/app/api/system-health/route'
 
@@ -16,7 +16,7 @@ let memoryHealth: Health | null = null
 
 /**
  * Called every minute by pg_cron job "admin-notify" (scripts/091). Sends web
- * push to the admin's browsers for new signups, new paid users, and Supabase
+ * push to the admin's browsers for every website payment (Dodo + Razorpay), new signups, new app paid users, and Supabase
  * health changes. Works with the dashboard closed.
  */
 export async function POST(req: NextRequest) {
@@ -76,10 +76,21 @@ export async function POST(req: NextRequest) {
     const { data: claimed } = await claim.select('id')
 
     if (claimed?.length && cursor) {
-      const { signups, upgrades, error } = await fetchAdminEvents(supabase, cursor)
+      const [{ signups, upgrades, error }, pay] = await Promise.all([
+        fetchAdminEvents(supabase, cursor),
+        fetchNewPayments(supabase, cursor).catch((e) => ({ payments: [], error: String(e?.message || e) })),
+      ])
       if (error) report.eventsError = error
-      // Upgrades always individually (rare, important); a burst of signups is summarised.
-      for (const u of upgrades) pushes.push(upgradeNotification(u))
+      if (pay.error) report.paymentsError = pay.error
+      // Every website payment (Dodo + Razorpay, new and renewals), one push each.
+      for (const p of pay.payments) pushes.push(paymentNotification(p))
+      // "New paid user" now only for the app (Play / App Store): website buyers got a payment push above.
+      const paidOnWeb = new Set(pay.payments.map((p) => p.userId))
+      const { data: webSubs } = upgrades.length
+        ? await supabase.from('web_subscriptions').select('user_id').in('user_id', upgrades.map((u) => u.id))
+        : { data: [] as { user_id: string }[] }
+      const webUsers = new Set((webSubs ?? []).map((w: any) => w.user_id))
+      for (const u of upgrades) if (!paidOnWeb.has(u.id) && !webUsers.has(u.id)) pushes.push(upgradeNotification(u))
       if (signups.length > 4) {
         pushes.push({
           title: `${signups.length} new signups 🎉`,
@@ -92,6 +103,7 @@ export async function POST(req: NextRequest) {
       }
       report.signups = signups.length
       report.upgrades = upgrades.length
+      report.payments = pay.payments.length
     }
   }
 

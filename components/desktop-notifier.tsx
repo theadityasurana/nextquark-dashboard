@@ -158,7 +158,7 @@ export function DesktopNotifier() {
       setPermission(p)
       if (p === "granted") {
         lsSet(K_MUTED, "0"); setMuted(false)
-        await show("Notifications on", "You'll get signups, paid upgrades and Supabase health alerts here.", { tag: "notify-test", url: "/" })
+        await show("Notifications on", "You'll get every payment received, signups, app upgrades and Supabase health alerts here.", { tag: "notify-test", url: "/" })
       }
       return
     }
@@ -166,7 +166,7 @@ export function DesktopNotifier() {
     setMuted(next)
     lsSet(K_MUTED, next ? "1" : "0")
     if (next) await removePushSubscription() // pause = stop server push too
-    if (!next) await show("Notifications on", "Signups, paid upgrades and Supabase health alerts are back on.", { tag: "notify-test", url: "/" })
+    if (!next) await show("Notifications on", "Payments, signups, app upgrades and Supabase health alerts are back on.", { tag: "notify-test", url: "/" })
   }
 
   if (permission === "unsupported") return null
