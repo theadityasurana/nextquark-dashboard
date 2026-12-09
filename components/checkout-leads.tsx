@@ -10,7 +10,7 @@ import { istString } from "@/lib/ist"
 import { planLabel, type CheckoutLead } from "@/lib/checkout-shared"
 
 /**
- * Sales & Outreach → Checkout: everyone who reached the payment step (Dodo page or Razorpay pop-up), so the ones who
+ * Sales & Outreach → Checkout: everyone who reached the payment step (Dodo page or the Iris checkout page for Razorpay), so the ones who
  * didn't pay can be nudged over WhatsApp or email. "Contacted" is shared with the Contacts tab.
  */
 type Resp = { leads: CheckoutLead[]; trackingSince: string; error?: string }
@@ -154,7 +154,7 @@ export function CheckoutLeads() {
         </Button>
       </Toolbar>
       <p className="-mt-3 text-xs text-muted-foreground">
-        Everyone sent to the payment step (Dodo page, or the Razorpay pop-up for buyers in India since 10 Dec 2026). Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
+        Everyone sent to the payment step (Dodo page, or the Iris checkout page that pays through Razorpay for buyers in India since 10 Dec 2026). Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
         (paid, failed, left unfinished) go back to launch. &quot;Contacted&quot; is shared with the Contacts tab.
       </p>
       {error && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{(error as Error).message}</div>}
