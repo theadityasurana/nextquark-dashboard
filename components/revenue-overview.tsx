@@ -192,34 +192,31 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
       </div>
 
       <Panel className="px-5 py-6 sm:px-7 sm:py-7">
-        {/* Headline: recurring revenue, big. Everything else is a supporting line. */}
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-10">
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            <Hero label="Monthly recurring revenue" value={isLoading && !stats ? "—" : usd(mrr, 0)}
-              line={<>Website {usd(stats?.mrrWebUSD ?? 0, 0)}{(stats?.mrrRazorpayUSD ?? 0) > 0 && <> (Razorpay {usd(stats?.mrrRazorpayUSD ?? 0, 0)})</>} · App {usd(stats?.mrrAppUSD ?? 0, 0)}</>} />
-            <Hero label="Annual run rate" value={isLoading && !stats ? "—" : usd(mrr * 12, 0)}
-              line={<>MRR × 12 · ARPU {usd(arpu)} / mo · {paid.toLocaleString()} paying ({stats?.webPaying ?? 0} on website)</>} />
-          </div>
-          <div className="flex flex-col justify-end gap-1 lg:border-l lg:border-border/60 lg:pl-10">
-            {/* Plain money in: what customers actually paid, before anything is taken off. */}
+        {/* Headline: money received first, then recurring revenue. Everything else is a supporting line. */}
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-3 sm:gap-6">
+          <div className="flex min-w-0 flex-col gap-2">
             <span className="text-[13px] text-muted-foreground">Total received · {rangeLabel}</span>
-            <div className="flex items-baseline gap-2.5">
-              <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em]">{isLoading ? "—" : usd(flow.gross)}</span>
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em] sm:text-[52px]">{isLoading ? "—" : usd(flow.gross)}</span>
               {change !== null && (
                 <span className={`num rounded-full px-2 py-0.5 text-[12px] font-medium ${change >= 0 ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive"}`}>
                   {change >= 0 ? "+" : ""}{change.toFixed(0)}%
                 </span>
               )}
             </div>
-            <span className="text-[12.5px] text-muted-foreground">What customers paid, before tax and fees · {inRange.length} payments{change !== null ? ` · vs ${usd(prevGross)} the ${spanDays} days before` : ""}</span>
             <span className="text-[12.5px] text-muted-foreground">
-              You keep <span className="num font-medium text-foreground">{usd(rangeTotal)}</span> after tax and fees
-            </span>
-            <span className="mt-3 border-t border-border/60 pt-3 text-[12.5px] text-muted-foreground">
-              All time: <span className="num font-medium text-foreground">{usd(grossAll)}</span> received, {usd(totalAll)} kept · since {bucketLabel(firstDay, "day")}
+              Before tax and fees · {inRange.length} payments · you keep <span className="num font-medium text-foreground">{usd(rangeTotal)}</span>
             </span>
           </div>
+          <Hero label="Monthly recurring revenue" value={isLoading && !stats ? "—" : usd(mrr, 0)}
+            line={<>Website {usd(stats?.mrrWebUSD ?? 0, 0)}{(stats?.mrrRazorpayUSD ?? 0) > 0 && <> (Razorpay {usd(stats?.mrrRazorpayUSD ?? 0, 0)})</>} · App {usd(stats?.mrrAppUSD ?? 0, 0)}</>} />
+          <Hero label="Annual run rate" value={isLoading && !stats ? "—" : usd(mrr * 12, 0)}
+            line={<>MRR × 12 · ARPU {usd(arpu)} / mo · {paid.toLocaleString()} paying ({stats?.webPaying ?? 0} on website)</>} />
         </div>
+        <p className="mt-4 text-[12.5px] text-muted-foreground">
+          All time: <span className="num font-medium text-foreground">{usd(grossAll)}</span> received, {usd(totalAll)} kept after tax and fees · {charges.length} payments since {bucketLabel(firstDay, "day")}
+          {change !== null && <> · {rangeLabel} vs {usd(prevGross)} received in the {spanDays} days before</>}
+        </p>
 
         {/* Where the money went, for the selected range: every deduction, by processor. */}
         <div className="mt-8 border-t border-border/60 pt-6">
