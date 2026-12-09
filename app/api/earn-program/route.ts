@@ -39,7 +39,20 @@ export type EarnSharer = {
   revenue: Money
   owed: Money
 }
+export type PayoutRequest = {
+  id: string
+  userId: string
+  name: string
+  email: string | null
+  phone: string | null
+  amounts: Money
+  payout: { method: string; payee_name: string | null; upi_id: string | null; ifsc: string | null; account_number: string | null; routing_number: string | null; account_type: string | null; bank_name: string | null }
+  status: "requested" | "paid" | "rejected"
+  createdAt: string
+  paidAt: string | null
+}
 export type EarnPayload = {
+  payoutRequests: PayoutRequest[]
   steps: Record<string, { total: number; people: number }>
   bySource: Record<string, { source: string; total: number; people: number }[]>
   colleges: { college: string; people: number }[]
@@ -73,6 +86,7 @@ async function load(request: Request) {
   const events = await all<Ev>((f, t) => supabase.from("web_funnel_events").select("created_at, event, source, visitor_id, user_id, ref_code")
     .in("event", EVENTS).order("created_at", { ascending: true }).range(f, t))
   const earnProfiles = await all<Record<string, any>>((f, t) => supabase.from("web_earn_profiles").select("*").range(f, t))
+  const requests = await all<Record<string, any>>((f, t) => supabase.from("web_earn_payout_requests").select("*").order("created_at", { ascending: false }).range(f, t))
 
   // ---- Funnel (ranged) ----
   const ranged = since ? events.filter((e) => e.created_at > since) : events
@@ -101,6 +115,7 @@ async function load(request: Request) {
   // ---- Sharers (all-time): anyone who finished the Earn questions or shared ----
   const ids = new Set<string>(earnProfiles.map((p) => p.user_id))
   for (const e of events) if (e.event === "earn_share" && e.user_id) ids.add(e.user_id)
+  for (const r of requests) ids.add(r.user_id)
   const idList = [...ids]
   const profiles: Record<string, any> = {}
   for (const c of chunks(idList)) {
@@ -172,7 +187,15 @@ async function load(request: Request) {
     }
   }).sort((a, b) => b.paid - a.paid || b.joined - a.joined || b.clicks - a.clicks || b.shares - a.shares)
 
+  const payoutRequests: PayoutRequest[] = requests.map((r) => {
+    const p = profiles[r.user_id] ?? {}
+    return {
+      id: r.id, userId: r.user_id, name: p.full_name || p.first_name || "—", email: p.email ?? null, phone: p.phone ?? null,
+      amounts: r.amounts ?? {}, payout: r.payout ?? {}, status: r.status, createdAt: r.created_at, paidAt: r.paid_at,
+    }
+  })
   const body: EarnPayload = {
+    payoutRequests,
     steps, bySource,
     colleges: [...collegeCount.entries()].map(([college, people]) => ({ college, people })).sort((a, b) => b.people - a.people).slice(0, 30),
     daily: [...daily.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v })),
@@ -185,8 +208,23 @@ export function GET(request: Request) {
   return cachedRoute(request, 30_000, async () => {
     try { return await load(request) } catch (err) {
       console.error("earn-program fetch error:", err)
-      const body: EarnPayload = { steps: {}, bySource: {}, colleges: [], daily: [], sharers: [], totals: { joined: 0, paid: 0, revenue: {}, owed: {} }, error: err instanceof Error ? err.message : "Failed to load" }
+      const body: EarnPayload = { payoutRequests: [], steps: {}, bySource: {}, colleges: [], daily: [], sharers: [], totals: { joined: 0, paid: 0, revenue: {}, owed: {} }, error: err instanceof Error ? err.message : "Failed to load" }
       return NextResponse.json(body, { status: 500 })
     }
   })
+}
+
+/** Mark a payout request paid or rejected: { id, status: "paid" | "rejected", note? }. */
+export async function PATCH(request: Request) {
+  let b: { id?: string; status?: string; note?: string } = {}
+  try { b = await request.json() } catch { return NextResponse.json({ error: "Bad request" }, { status: 400 }) }
+  if (!b.id || !/^[0-9a-f-]{36}$/i.test(b.id) || (b.status !== "paid" && b.status !== "rejected" && b.status !== "requested")) {
+    return NextResponse.json({ error: "Bad request" }, { status: 400 })
+  }
+  const supabase = createAdminClient()
+  const { error } = await supabase.from("web_earn_payout_requests")
+    .update({ status: b.status, paid_at: b.status === "paid" ? new Date().toISOString() : null, note: typeof b.note === "string" ? b.note.slice(0, 500) : null })
+    .eq("id", b.id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ ok: true })
 }
