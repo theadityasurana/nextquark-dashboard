@@ -103,7 +103,10 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
   const rangeTotal = sum(inRange)
   const prevTotal = sum(inPrev)
   const before = sum(withDay.filter((c) => c.day < from))
-  const change = prevTotal > 0 ? ((rangeTotal - prevTotal) / prevTotal) * 100 : null
+  // Change in money received (before deductions) vs the same-length period before.
+  const rangeGross = sumBy(inRange, "grossUSD")
+  const prevGross = sumBy(inPrev, "grossUSD")
+  const change = prevGross > 0 ? ((rangeGross - prevGross) / prevGross) * 100 : null
   const newSubs = inRange.filter((c) => c.kind === "new").length
   const renewals = inRange.length - newSubs
   const hasEstimates = charges.some((c) => c.estimated)
@@ -198,18 +201,22 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
               line={<>MRR × 12 · ARPU {usd(arpu)} / mo · {paid.toLocaleString()} paying ({stats?.webPaying ?? 0} on website)</>} />
           </div>
           <div className="flex flex-col justify-end gap-1 lg:border-l lg:border-border/60 lg:pl-10">
-            <span className="text-[13px] text-muted-foreground">Received · {rangeLabel}</span>
+            {/* Plain money in: what customers actually paid, before anything is taken off. */}
+            <span className="text-[13px] text-muted-foreground">Total received · {rangeLabel}</span>
             <div className="flex items-baseline gap-2.5">
-              <span className="num text-[34px] font-semibold leading-none tracking-tight">{isLoading ? "—" : usd(rangeTotal)}</span>
+              <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em]">{isLoading ? "—" : usd(flow.gross)}</span>
               {change !== null && (
                 <span className={`num rounded-full px-2 py-0.5 text-[12px] font-medium ${change >= 0 ? "bg-success/12 text-success" : "bg-destructive/12 text-destructive"}`}>
                   {change >= 0 ? "+" : ""}{change.toFixed(0)}%
                 </span>
               )}
             </div>
-            <span className="text-[12.5px] text-muted-foreground">vs {usd(prevTotal)} the {spanDays} days before · net, after tax and fees</span>
-            <span className="mt-3 text-[12.5px] text-muted-foreground">
-              All time <span className="num font-medium text-foreground">{usd(totalAll)}</span> net from {usd(grossAll)} paid · {charges.length} payments since {bucketLabel(firstDay, "day")}
+            <span className="text-[12.5px] text-muted-foreground">What customers paid, before tax and fees · {inRange.length} payments{change !== null ? ` · vs ${usd(prevGross)} the ${spanDays} days before` : ""}</span>
+            <span className="text-[12.5px] text-muted-foreground">
+              You keep <span className="num font-medium text-foreground">{usd(rangeTotal)}</span> after tax and fees
+            </span>
+            <span className="mt-3 border-t border-border/60 pt-3 text-[12.5px] text-muted-foreground">
+              All time: <span className="num font-medium text-foreground">{usd(grossAll)}</span> received, {usd(totalAll)} kept · since {bucketLabel(firstDay, "day")}
             </span>
           </div>
         </div>
@@ -218,7 +225,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
         <div className="mt-8 border-t border-border/60 pt-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-[15px] font-semibold">Where the money went <span className="font-normal text-muted-foreground">· {rangeLabel}</span></h3>
-            <span className="text-[13px] text-muted-foreground">Customers paid <span className="num font-medium text-foreground">{usd(flow.gross)}</span></span>
+            <span className="text-[13px] text-muted-foreground">Total received <span className="num font-medium text-foreground">{usd(flow.gross)}</span></span>
           </div>
           {flow.gross > 0 ? (
             <>
@@ -246,7 +253,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
                     <tr className="text-left text-[11.5px] uppercase tracking-wide text-muted-foreground">
                       <th className="pb-2 font-medium">Processor</th>
                       <th className="pb-2 text-right font-medium">Payments</th>
-                      <th className="pb-2 text-right font-medium">Customers paid</th>
+                      <th className="pb-2 text-right font-medium">Received</th>
                       <th className="pb-2 text-right font-medium">Tax</th>
                       <th className="pb-2 text-right font-medium">Fees</th>
                       <th className="pb-2 text-right font-medium">You keep</th>
@@ -282,7 +289,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
 
           <ul className="mt-4 space-y-1 text-[12.5px] text-muted-foreground">
             <li>
-              Discounts given <span className="num font-medium text-foreground">{usd(flow.discount)}</span> — already off the price, so not in &ldquo;customers paid&rdquo;
+              Discounts given <span className="num font-medium text-foreground">{usd(flow.discount)}</span> — already off the price, so not in &ldquo;total received&rdquo;
               {rangeCodes.length > 0 && <> · {rangeCodes.slice(0, 4).map(([c, v]) => `${c} ×${v.n}`).join(" · ")}</>}
             </li>
             {dodo && (
