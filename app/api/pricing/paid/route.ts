@@ -31,7 +31,7 @@ async function load(): Promise<Response> {
   const [trialIds, webSubs] = await Promise.all([
     webTrialUserIds(supabase),
     // user → website processor ("dodo" | "razorpay").
-    supabase.from("web_subscriptions").select("user_id, provider").then(({ data }) => new Map(((data ?? []) as { user_id: string; provider?: string | null }[]).map((w) => [w.user_id, w.provider ?? "dodo"]))),
+    supabase.from("web_subscriptions").select("user_id, provider, period, recurring_amount").then(({ data }) => new Map(((data ?? []) as WebSubRow[]).map((w) => [w.user_id, w]))),
   ])
   for (const r of rows) if (trialIds.has(r.id)) { r.subscription_plan = "trial"; r.billing_period = "monthly" }
 
@@ -48,9 +48,19 @@ async function load(): Promise<Response> {
     billing_period: periodOf(r),
     region: regionOf(r),
     // web = website via Dodo, razorpay = website via Razorpay (India). The app doesn't use Razorpay.
-    platform: webSubs.has(r.id) ? (webSubs.get(r.id) === "razorpay" ? "razorpay" : "web") : r.google_play_purchase_token ? "android" : null,
-    monthly_revenue: monthlyRevenue(r),
+    platform: webSubs.has(r.id) ? ((webSubs.get(r.id)?.provider ?? "dodo") === "razorpay" ? "razorpay" : "web") : r.google_play_purchase_token ? "android" : null,
+    // Razorpay subs carry the real charge (discounts, the ₹10 test plan): use it, per month. Others: list price.
+    monthly_revenue: razorpayMonthly(webSubs.get(r.id)) ?? monthlyRevenue(r),
   })))
+}
+
+type WebSubRow = { user_id: string; provider?: string | null; period?: string | null; recurring_amount?: number | null }
+
+/** ₹ per month for a Razorpay website subscription, from what it actually charges; null otherwise. */
+function razorpayMonthly(w: WebSubRow | undefined): number | null {
+  if (!w || w.provider !== "razorpay" || !w.recurring_amount) return null
+  const months = w.period === "quarterly" ? 3 : w.period === "biweekly" ? 14 / 30.44 : 1
+  return Math.round((w.recurring_amount / 100 / months) * 100) / 100
 }
 
 // Shared across requests: this reads whole tables, and several tabs/devices ask at once.
