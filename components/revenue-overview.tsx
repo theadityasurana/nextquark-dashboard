@@ -25,7 +25,7 @@ interface DodoTotals {
   grossUSD: number; taxUSD: number; feeUSD: number; netUSD: number; discountUSD: number
   paidOutUSD: number; payoutFeesUSD: number; balanceUSD: number; payouts: { at: string; amountUSD: number; status: string }[]
 }
-interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoError?: string | null; dodo?: DodoTotals | null }
+interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoKeySet?: boolean; dodoError?: string | null; dodo?: DodoTotals | null }
 export interface RevenueStats {
   paid: number; total: number
   mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number
@@ -185,7 +185,9 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
         <div className="rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-[13px]">
           <span className="font-medium">Website amounts are approximate.</span>{" "}
           <span className="text-muted-foreground">
-            {data.dodoError ? `Dodo API error: ${data.dodoError}. ` : ""}They come from webhooks, before discounts, tax and Dodo fees. Add <code className="rounded bg-muted px-1">DODO_PAYMENTS_API_KEY</code> to this dashboard&apos;s Vercel env to show exactly what you receive.
+            {data.dodoKeySet
+              ? <>Dodo didn&apos;t answer{data.dodoError ? ` (${data.dodoError})` : ""}, so these come from webhooks, before discounts, tax and Dodo fees. Refresh in a minute.</>
+              : <>They come from webhooks, before discounts, tax and Dodo fees. Add <code className="rounded bg-muted px-1">DODO_PAYMENTS_API_KEY</code> to this dashboard&apos;s Vercel env to show exactly what you receive.</>}
           </span>
         </div>
       )}

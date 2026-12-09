@@ -2,6 +2,7 @@ import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
 import { loadLedger, INR_PER_USD } from "@/lib/revenue"
+import { dodoConfigured } from "@/lib/dodo"
 
 // Every charge collected (website, app, estimated Play renewals) in USD, with
 // who paid. The page filters and buckets it by date on the client.
@@ -20,6 +21,7 @@ async function load(): Promise<Response> {
   return NextResponse.json({
     inrPerUsd: INR_PER_USD,
     dodoConnected: !!dodo,
+    dodoKeySet: dodoConfigured(),
     dodoError,
     dodo: dodo && {
       grossUSD: dodo.grossUSD, taxUSD: dodo.taxUSD, feeUSD: dodo.feeUSD, netUSD: dodo.netUSD, discountUSD: dodo.discountUSD,

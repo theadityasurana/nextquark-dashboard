@@ -36,10 +36,31 @@ export interface DodoSummary {
 
 export const dodoConfigured = () => !!process.env.DODO_PAYMENTS_API_KEY
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Dodo rate-limits (429): wait (Retry-After, else backoff) and try again.
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${process.env.DODO_PAYMENTS_API_KEY}` }, cache: "no-store" })
-  if (!res.ok) throw new Error(`Dodo ${path.split("?")[0]} → ${res.status}`)
-  return res.json()
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${process.env.DODO_PAYMENTS_API_KEY}` }, cache: "no-store" })
+    if (res.ok) return res.json()
+    if ((res.status === 429 || res.status >= 500) && attempt < 4) {
+      const after = Number(res.headers.get("retry-after"))
+      await sleep(after > 0 ? Math.min(after * 1000, 10_000) : 500 * 2 ** attempt + Math.random() * 250)
+      continue
+    }
+    throw new Error(`Dodo ${path.split("?")[0]} → ${res.status}`)
+  }
+}
+
+// A succeeded payment's customer, currency, total and discount never change:
+// fetch each one once per server instance instead of on every revenue load.
+const paymentDetails = new Map<string, any>()
+async function paymentDetail(id: string): Promise<any> {
+  const hit = paymentDetails.get(id)
+  if (hit) return hit
+  const d = await get<any>(`/payments/${id}`)
+  paymentDetails.set(id, d)
+  return d
 }
 
 async function all<T>(path: string): Promise<T[]> {
@@ -64,7 +85,25 @@ async function mapLimit<T, R>(xs: T[], n: number, fn: (x: T) => Promise<R>): Pro
 
 interface LedgerEntry { event_type: string; is_credit: boolean; usd_equivalent_amount: number; reference_object_id?: string; created_at: string; after_balance?: number; currency: string }
 
-export async function loadDodoSummary(): Promise<DodoSummary> {
+// One load at a time, reused for a minute; if Dodo fails, the last good summary
+// (up to 6 hours old) is served instead of falling back to webhook amounts.
+let lastGood: { at: number; summary: DodoSummary } | null = null
+let summaryInFlight: Promise<DodoSummary> | null = null
+
+export function loadDodoSummary(): Promise<DodoSummary> {
+  if (lastGood && Date.now() - lastGood.at < 60_000) return Promise.resolve(lastGood.summary)
+  if (summaryInFlight) return summaryInFlight
+  summaryInFlight = fetchDodoSummary()
+    .then((summary) => { lastGood = { at: Date.now(), summary }; return summary })
+    .catch((e) => {
+      if (lastGood && Date.now() - lastGood.at < 6 * 3600_000) { console.error("Dodo summary failed, serving last good:", e); return lastGood.summary }
+      throw e
+    })
+    .finally(() => { summaryInFlight = null })
+  return summaryInFlight
+}
+
+async function fetchDodoSummary(): Promise<DodoSummary> {
   const [ledger, list, discounts, payouts] = await Promise.all([
     all<LedgerEntry>("/balances/ledger"),
     all<any>("/payments?status=succeeded"),
@@ -92,8 +131,8 @@ export async function loadDodoSummary(): Promise<DodoSummary> {
   const discountById = new Map<string, { code: string; pct: number | null }>(
     discounts.map((d: any) => [d.discount_id, { code: d.code, pct: d.type === "percentage" ? d.amount / 100 : null }]))
 
-  // The list response has no discount: read each payment once (cached upstream).
-  const details = await mapLimit(list, 6, (p: any) => get<any>(`/payments/${p.payment_id}`))
+  // The list response has no discount: read each payment once (cached above).
+  const details = await mapLimit(list, 3, (p: any) => paymentDetail(p.payment_id))
 
   const payments: DodoPayment[] = details.map((d) => {
     const l = byRef.get(d.payment_id) ?? { gross: (d.settlement_amount ?? 0) / 100, tax: (d.settlement_tax ?? 0) / 100, fee: 0 }
