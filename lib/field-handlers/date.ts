@@ -69,9 +69,9 @@ await sleep(rnd(250, 550));
  * cell instead. Closing it is part of filling the field, not a nicety.
  */
 const closeCalendar = async () => {
-  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, composed: true }));
   el.blur();
-  el.dispatchEvent(new Event('blur', { bubbles: true }));
+  el.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));
   // A click on the page background dismisses widgets that ignore Escape.
   try { document.body.click(); } catch {}
   await waitForMutation(700, 150);
@@ -84,8 +84,8 @@ const closeCalendar = async () => {
 for (const candidate of candidates) {
   try {
     if (nativeSetter) nativeSetter.call(el, candidate); else el.value = candidate;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
     await sleep(350);
     const got = (el.value || '').replace(/\\s/g, '');
     if (got.length >= 6) {

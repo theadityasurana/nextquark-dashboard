@@ -37,8 +37,8 @@ if (idx < 0) {
 await sleep(rnd(150, 400));
 el.selectedIndex = idx;
 // React and friends listen for these; setting selectedIndex alone is invisible.
-el.dispatchEvent(new Event('input', { bubbles: true }));
-el.dispatchEvent(new Event('change', { bubbles: true }));
+el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
 // A native select can trigger a dependent field to appear (country → state).
 // Waiting on the mutation rather than a flat 200ms means the next handler sees
 // that field already in the DOM instead of missing it by a few milliseconds.

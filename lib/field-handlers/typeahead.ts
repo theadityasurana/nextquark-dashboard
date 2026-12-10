@@ -120,8 +120,8 @@ const looksReactSelect = !!rsControl
 if (looksReactSelect) {
   const fire = (node, type) => {
     try {
-      node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, button: 0 }));
-    } catch { try { node.dispatchEvent(new Event(type, { bubbles: true })); } catch {} }
+      node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, composed: true, view: window, button: 0 }));
+    } catch { try { node.dispatchEvent(new Event(type, { bubbles: true, composed: true })); } catch {} }
   };
   const opener = rsControl || el;
   // Captured before the menu opens: react-select swaps out the control and the
@@ -349,9 +349,9 @@ nqDeepAll('[' + OPT_ATTR + ']').forEach(n => n.removeAttribute(OPT_ATTR));
 try {
   if (setter) setter.call(el, ''); else el.value = '';
   el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
   el.blur();
-  el.dispatchEvent(new Event('blur', { bubbles: true }));
+  el.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));
   await sleep(150);
 } catch {}
 

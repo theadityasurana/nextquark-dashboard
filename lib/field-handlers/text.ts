@@ -52,6 +52,19 @@ if ((el.type || '').toLowerCase() === 'url' && !/^https?:\\/\\/\\S+$/i.test(Stri
   WANT = m ? (m[0].startsWith('http') ? m[0] : 'https://' + m[0]) : ${JSON.stringify(ctx.fallbackUrl || "https://www.linkedin.com")};
 }
 if ((el.value || '').trim() === WANT.trim() && WANT.trim()) {
+  // ─── Already showing is not the same as already committed ───
+  // A web component (SmartRecruiters' <spl-input>) keeps its own copy of the
+  // value. A value written earlier without composed events, or pre-filled by
+  // the portal's résumé parser and then overwritten, shows in the inner box
+  // while the component still holds the old one, and the form then rejects
+  // it ("Provided emails do not match"). Re-announce the value so the host
+  // syncs; it is a no-op for a plain input.
+  if (el.getRootNode() !== document) {
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    el.dispatchEvent(new FocusEvent('blur', { composed: true }));
+    el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+  }
   return { handled: true, filled: true, reason: 'already-correct' };
 }
 
@@ -79,24 +92,25 @@ await sleep(rnd(120, 320));
 // per field for no gain.
 if (WANT.length > 120) {
   if (setter) setter.call(el, WANT); else el.value = WANT;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
 } else {
   if (setter) setter.call(el, ''); else el.value = '';
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   for (let i = 0; i < WANT.length; i++) {
     const ch = WANT[i];
-    el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true, composed: true }));
     if (setter) setter.call(el, el.value + ch); else el.value += ch;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true, composed: true }));
     // Roughly 45-110ms between keys, with the odd hesitation.
     await sleep(Math.random() < 0.07 ? rnd(180, 420) : rnd(45, 110));
   }
 }
-el.dispatchEvent(new Event('change', { bubbles: true }));
+el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
 await sleep(rnd(100, 250));
 el.blur();
-el.dispatchEvent(new Event('blur', { bubbles: true }));
+el.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));
+el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
 await sleep(180);
 
 let got = (el.value || '').trim();
@@ -118,7 +132,7 @@ let got = (el.value || '').trim();
 if (!got && !IS_NUMBER) {
   el.focus();
   if (setter) setter.call(el, WANT); else el.value = WANT;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   await waitForMutation(3000, 250);
 
   const opts = Array.from(document.querySelectorAll(${JSON.stringify(ctx.optionSelector)}))
@@ -129,7 +143,7 @@ if (!got && !IS_NUMBER) {
     const n = opts[idx];
     n.scrollIntoView({ block: 'nearest' });
     ['mousedown', 'mouseup', 'click'].forEach((t) => {
-      try { n.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window, button: 0 })); } catch {}
+      try { n.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, composed: true, view: window, button: 0 })); } catch {}
     });
     await waitForMutation(1500, 200);
     got = (el.value || '').trim();

@@ -277,6 +277,28 @@ const AFFIRMATIVE_OPTION =
  * be ticked. Otherwise every option must read as an acceptance, which a Yes/No
  * pair never does.
  */
+/**
+ * The option that ACCEPTS an agreement, when the question is a request to
+ * accept one and the options are one acceptance plus refusals. Otherwise null.
+ * Exported for tests.
+ */
+export function acceptingOption(label: string, options: string[]): string | null {
+  // Explicit accept wording only. isConsentQuestion also fires on topic words
+  // ("GDPR", "privacy policy"), which turned "Do you have experience with GDPR?"
+  // into an agreement.
+  const asksToAccept = /\b(acknowledg\w*|agree(\s+(to|with))?|accept|consent|i\s+have\s+read)\b/i.test(label)
+  if (!asksToAccept) return null
+  const real = options.map((o) => o.trim()).filter((o) => o && !isPlaceholderOption(o))
+  if (real.length < 2) return null
+  const refuses = (o: string) => /\b(not|don'?t|disagree|decline|refuse|reject)\b|^no\b/i.test(o)
+  const accepts = (o: string) => !refuses(o) &&
+    /^(yes\b|i\s+(agree|accept|acknowledge|confirm|consent|have\s+read)|agree|accept|acknowledge|confirm)/i.test(o)
+  const yes = real.filter(accepts)
+  if (yes.length !== 1) return null
+  if (!real.filter((o) => o !== yes[0]).every(refuses)) return null
+  return yes[0]
+}
+
 export function isAcknowledgementOptions(options: string[]): boolean {
   const real = options.map((o) => o.trim()).filter((o) => o && !isPlaceholderOption(o))
   if (real.length === 0) return false
@@ -1345,6 +1367,21 @@ export function routeField(field: PolicyField, userData: any): AnswerRoute {
   // labels have already been routed to the model above, so no textarea can reach
   // here; and when options ARE known they must still genuinely read as yes/no, so
   // a "Full-time / Part-time" pair can never absorb a "Yes".
+  // ─── Accept-or-refuse an agreement: pick the accepting option ───
+  //
+  // Vendavo (Lever): "…review and acknowledge our Non-Disclosure Agreement"
+  // with "Yes, I have read and acknowledge the NDA." / "No, I have not read or
+  // do not acknowledge the NDA." The words "Non-Disclosure" sent it to the
+  // non-compete rule, which answers "No" — refusing the NDA. Zeta: a privacy
+  // policy select with "I Agree" / "I Disagree", which isAcknowledgementOptions
+  // rejects because one option is negative, so the model was left to choose.
+  // When the question asks the candidate to accept something and exactly one
+  // option accepts it, that option is the answer.
+  {
+    const accepting = acceptingOption(label, field.options)
+    if (accepting) return { route: "choice", value: accepting, why: "agreement — the accepting option" }
+  }
+
   const optionsUnknown = field.options.length === 0
   const booleanCapable =
     shape === "checkbox" || isBooleanChoice(field.options) || (isChoiceShape(shape) && optionsUnknown)

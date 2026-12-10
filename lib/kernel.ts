@@ -1838,8 +1838,8 @@ async function fillLocator(loc, value) {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
         || Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
       if (setter) setter.call(el, val);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
     }, value);
   }
 }
@@ -1863,8 +1863,8 @@ async function nativeFill(selector, value) {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
         || Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
       if (setter) setter.call(el, val);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
     }, value);
     return true;
   } catch { return false; }
@@ -4470,6 +4470,44 @@ ${VM_DOM_HELPERS}
 }
 
 /**
+ * Empty an optional text box the policy chose to skip.
+ *
+ * Settling a skipped field is not enough when something is already in it: an
+ * earlier round's placeholder, or SmartRecruiters' résumé parser dropping a
+ * GitHub link into "LinkedIn". The portal validates whatever is there, so a
+ * skipped field has to be EMPTY, not merely untouched. Text inputs only;
+ * choices and uploads are left alone.
+ */
+async function clearOptionalField(
+  kernelClient: InstanceType<typeof Kernel>,
+  sessionId: string,
+  fieldKey: string
+): Promise<boolean> {
+  const res = await kernelClient.browsers.playwright.execute(sessionId, {
+    code: `
+const KEY = ${JSON.stringify(fieldKey)};
+return await page.evaluate((key) => {
+${VM_DOM_HELPERS}
+  const el = nqResolveKey(key);
+  if (!el || !(el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return false;
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  if (['checkbox', 'radio', 'file', 'hidden', 'submit', 'button'].indexOf(type) !== -1) return false;
+  if (!(el.value || '').trim()) return true;
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  if (setter) setter.call(el, ''); else el.value = '';
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+  el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+  return !(el.value || '').trim();
+}, KEY);
+`,
+    timeout_sec: 20,
+  })
+  return !!res.result
+}
+
+/**
  * Is this specific control actually holding a value now?
  *
  * `act()` reports "ok" whenever it managed to run a plan, not when the field
@@ -4776,12 +4814,12 @@ ${OTP_BOX_FINDER_JS}
       b.scrollIntoView({ block: 'center' });
       b.focus();
       setValue(b, '');
-      b.dispatchEvent(new Event('input', { bubbles: true }));
-      b.dispatchEvent(new KeyboardEvent('keydown', { key: code[i], bubbles: true }));
+      b.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      b.dispatchEvent(new KeyboardEvent('keydown', { key: code[i], bubbles: true, composed: true }));
       setValue(b, code[i]);
-      b.dispatchEvent(new Event('input', { bubbles: true }));
-      b.dispatchEvent(new KeyboardEvent('keyup', { key: code[i], bubbles: true }));
-      b.dispatchEvent(new Event('change', { bubbles: true }));
+      b.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      b.dispatchEvent(new KeyboardEvent('keyup', { key: code[i], bubbles: true, composed: true }));
+      b.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
       await sleep(60 + Math.random() * 80);
     }
     await sleep(300);
@@ -4818,15 +4856,15 @@ ${OTP_BOX_FINDER_JS}
   el.focus();
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   if (setter) setter.call(el, ''); else el.value = '';
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
   for (const ch of code) {
-    el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true, composed: true }));
     if (setter) setter.call(el, el.value + ch); else el.value += ch;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true, composed: true }));
     await sleep(40 + Math.random() * 70);
   }
-  el.dispatchEvent(new Event('change', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
   await sleep(300);
 
   const got = (el.value || '').trim();
@@ -5534,6 +5572,47 @@ async function clickAdvanceControl(
     const res = await kernelClient.browsers.playwright.execute(sessionId, {
       code: `
 const WANT = ${JSON.stringify(label)};
+// ─── SmartRecruiters: close any entry editor that is still open ───
+//
+// SmartRecruiters' résumé parser opens Experience / Education entries in an
+// inline editor with its own Save / Cancel. While one is open, "Next" fails
+// with "Institution is required" even though the section itself is optional
+// (the publication config marks education optional but institution required
+// INSIDE an entry). So before advancing: Save an editor whose required boxes
+// are all filled, Cancel one that is not. Cancelling drops only that entry.
+const editors = await page.evaluate(async () => {
+  if (!/smartrecruiters\.com/i.test(location.hostname)) return [];
+${VM_DEEP_QUERY}
+${VM_CONTROL_LABEL}
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 };
+  const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const up = (n) => n.parentElement || (n.parentNode && n.parentNode.host) || null;
+  const within = (root, sel) => {
+    const out = [];
+    const walk = (r) => { for (const el of r.querySelectorAll('*')) { if (el.matches(sel)) out.push(el); if (el.shadowRoot) walk(el.shadowRoot) } };
+    walk(root); if (root.shadowRoot) walk(root.shadowRoot);
+    return out;
+  };
+  const press = (el) => { const inner = el.shadowRoot && el.shadowRoot.querySelector('button,[role="button"]'); (inner || el).click() };
+  const done = [];
+  const saves = nqDeepAll(NQ_CONTROL_SEL).filter(vis).filter((el) => norm(nqControlLabel(el)) === 'save');
+  for (const save of saves) {
+    let box = up(save), cancel = null;
+    for (let i = 0; i < 10 && box; i++, box = up(box)) {
+      cancel = within(box, NQ_CONTROL_SEL).find((el) => vis(el) && norm(nqControlLabel(el)) === 'cancel');
+      if (cancel) break;
+    }
+    if (!box || !cancel) continue;
+    const inputs = within(box, 'input:not([type=hidden]):not([type=file]),textarea,select').filter(vis);
+    const missing = inputs.filter((i) => (i.required || i.getAttribute('aria-required') === 'true') && !(i.value || '').trim());
+    const what = norm(box.textContent).slice(0, 60);
+    if (missing.length === 0) { press(save); done.push('saved: ' + what) }
+    else { press(cancel); done.push('cancelled (' + missing.length + ' required empty): ' + what) }
+    await sleep(800);
+  }
+  return done;
+});
 const clicked = await page.evaluate((want) => {
 ${VM_DEEP_QUERY}
 ${VM_CONTROL_LABEL}
@@ -5557,11 +5636,15 @@ ${VM_CONTROL_LABEL}
   return true;
 }, WANT);
 await page.waitForTimeout(2500);
-return { clicked };
+return { clicked, editors };
 `,
-      timeout_sec: 30,
+      timeout_sec: 45,
     })
     const ok = !!(res.result as any)?.clicked
+    const editors: string[] = (res.result as any)?.editors || []
+    if (applicationId && editors.length) {
+      await persistLog(applicationId, "info", `Closed ${editors.length} open entry editor(s) before advancing: ${editors.join(" | ")}`)
+    }
     if (applicationId) {
       await persistLog(applicationId, ok ? "info" : "warn", `Wizard advance via "${label}": ${ok ? "clicked" : "control not found"}`)
     }
@@ -6569,8 +6652,8 @@ return await page.evaluate((want) => {
   if (/^\\+/.test(cur)) return { done: true, reason: 'already-has-dial-code' };
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
   if (setter) setter.call(el, want); else el.value = want;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
   return { done: (el.value || '').trim() === want, reason: 'restored-dial-code' };
 }, WANT);
 `,
@@ -6985,7 +7068,7 @@ return await page.evaluate(async () => {
       return ledger.record(fieldKey, rawLabel, value, 'llm')
     }
 
-    const answerFor = async (rawLabel: string, fieldKey: string, item?: { kind: string; required: boolean; options: string[] }): Promise<{ value: string; blocked?: Blocker }> => {
+    const answerFor = async (rawLabel: string, fieldKey: string, item?: { kind: string; required: boolean; options: string[] }): Promise<{ value: string; blocked?: Blocker; skipped?: boolean }> => {
       const existing = ledger.get(fieldKey, rawLabel)
       if (existing !== undefined) return { value: existing }
 
@@ -7035,6 +7118,19 @@ return await page.evaluate(async () => {
           return { value: await usePlaceholder(fieldKey, rawLabel, field.kind, detail) }
         }
         return { value: ledger.record(fieldKey, rawLabel, value, 'llm') }
+      }
+
+      // ─── An optional field the policy skips stays EMPTY ───
+      //
+      // The skip route used to fall through to the placeholder below, so
+      // SmartRecruiters' optional Facebook / X / LinkedIn boxes got "Happy to
+      // discuss" or a GitHub link, and the portal refused the page ("Please
+      // enter a valid X (fka Twitter) identifier", "This field cannot contain
+      // following characters:"). An empty optional field never blocks a submit;
+      // a wrong one does. Placeholders are for REQUIRED fields only.
+      if (route.route === 'skip' && !field.required) {
+        ledger.settle(fieldKey)
+        return { value: '', skipped: true }
       }
 
       const preferred = (route as any).value || ''
@@ -7138,6 +7234,12 @@ return await page.evaluate(async () => {
 
           const answered = await answerFor(field.label, field.key, field)
           if (answered.blocked) continue
+          if (answered.skipped) {
+            // Settled empty — and if an earlier write left junk in it (or the
+            // portal pre-filled it), clear it rather than let it fail validation.
+            await clearOptionalField(kernelClient, sid, field.key).catch(() => {})
+            continue
+          }
           let value = answered.value
 
           // A choice control with no preferred answer still gets driven; the
