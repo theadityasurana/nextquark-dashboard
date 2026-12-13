@@ -59,6 +59,13 @@ const INFO: Record<string, {
   },
 }
 
+const ATS_SOURCES = [
+  ["greenhouse", "Greenhouse"],
+  ["ashby", "Ashby"],
+  ["lever", "Lever"],
+  ["smartrecruiters", "SmartRecruiters"],
+] as const
+
 const IMPACT_STYLE: Record<Impact, string> = {
   High: "bg-destructive/10 text-destructive",
   Medium: "bg-warning/15 text-warning",
@@ -70,6 +77,7 @@ export function VercelJobsPanel() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [spread, setSpread] = useState<boolean | null>(null)
+  const [atsOff, setAtsOff] = useState<string[] | null>(null)
 
   const load = useCallback(async () => {
     const res = await fetch("/api/vercel-jobs")
@@ -77,6 +85,7 @@ export function VercelJobsPanel() {
     if (!res.ok) { setError(data.error || "Couldn't load jobs"); return }
     setError(null)
     setSpread(data.spread ?? null)
+    setAtsOff(data.atsOff ?? null)
     const order = Object.keys(INFO)
     setJobs((data.jobs as CronJob[]).sort((a, b) => order.indexOf(a.jobname) - order.indexOf(b.jobname)))
   }, [])
@@ -113,6 +122,20 @@ export function VercelJobsPanel() {
     else toast.error(data.error || "Couldn't change the schedule")
     setBusy(null)
     load()
+  }
+
+  const toggleAts = async (ats: string, label: string, on: boolean) => {
+    setBusy("ats")
+    const res = await fetch("/api/vercel-jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ats, on }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok) toast.success(`${label} sync ${on ? "turned on" : "turned off"}`)
+    else toast.error(data.error || "Couldn't change the job boards")
+    await load()
+    setBusy(null)
   }
 
   return (
@@ -172,6 +195,22 @@ export function VercelJobsPanel() {
                         </p>
                       </div>
                       <Switch checked={spread} disabled={busy === "spread"} onCheckedChange={toggleSpread} aria-label="Spread job sync over 2 weeks" />
+                    </div>
+                  )}
+                  {j.jobname === "process-job-sync" && atsOff !== null && (
+                    <div className="rounded-md border border-border px-3 py-2">
+                      <p className="text-[13px] font-medium">Job boards to sync</p>
+                      <p className="text-[12px] text-muted-foreground">
+                        A board that is off isn't checked: its jobs stay listed as they are, with nothing new added or closed.
+                      </p>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {ATS_SOURCES.map(([ats, label]) => (
+                          <label key={ats} className="flex items-center justify-between gap-3 rounded-md bg-muted/50 px-3 py-2 text-[13px]">
+                            {label}
+                            <Switch checked={!atsOff.includes(ats)} disabled={busy === "ats"} onCheckedChange={(v) => toggleAts(ats, label, v)} aria-label={`Sync ${label} jobs`} />
+                          </label>
+                        ))}
+                      </div>
                     </div>
                   )}
                   <div className="grid gap-2 text-[12px] sm:grid-cols-2">
