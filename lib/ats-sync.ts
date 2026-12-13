@@ -20,6 +20,30 @@ const ATS_APIS = {
   smartrecruiters: (id: string) => `https://api.smartrecruiters.com/v1/companies/${id}/postings`,
 }
 
+// Gentle mode (the scheduled sync): the database is small (Supabase Micro) and
+// serves live users, so writes are trickled and unchanged jobs are not rewritten.
+const GENTLE_ROWS_PER_SEC = 10
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/** Characters Postgres refuses in JSON: NUL and half of a surrogate pair. */
+export function cleanText(text: string): string {
+  return text.replace(/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+}
+
+/** Did anything a user sees change? Tracking parameters on the URL don't count. */
+export function hasChanges(patch: Record<string, any>, stored: Record<string, any>): boolean {
+  return ['title', 'location', 'type', 'salary_range', 'description'].some(k => k in patch && patch[k] !== stored[k])
+}
+
+/** ATS request with a timeout; waits and retries when the board rate-limits. */
+async function atsFetch(url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    if (res.status !== 429 || attempt >= 3) return res
+    await sleep(2000 * 2 ** attempt)
+  }
+}
+
 function decodeAndSanitize(content: string): string {
   // First decode any double-encoded HTML entities (e.g. &amp;lt; → &lt; → <)
   let decoded = content
@@ -78,13 +102,18 @@ export interface SyncResult {
   updatedCount: number
   deletedCount: number
   totalLive: number
+  /** Gentle mode ran out of time; run this company again to finish. */
+  partial?: boolean
 }
 
 /**
  * Sync one company's jobs from its ATS into the database.
  * Returns counts of added/updated/deleted rows.
  */
-export async function syncCompanyJobs(companyId: string, atsType: string, atsCompanyId: string): Promise<SyncResult> {
+export async function syncCompanyJobs(companyId: string, atsType: string, atsCompanyId: string, gentle?: { deadline: number }): Promise<SyncResult> {
+  const pace = async (rows: number) => { if (gentle) await sleep((rows / GENTLE_ROWS_PER_SEC) * 1000) }
+  const outOfTime = () => !!gentle && Date.now() > gentle.deadline
+  let partial = false
   const supabase = createAdminClient()
   const tag = `[ats-sync:${atsType}:${atsCompanyId}]`
 
@@ -106,7 +135,9 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
   console.log(`${tag} company="${company.name}"`)
 
   console.log(`${tag} loading existing jobs from DB`)
-  const existingJobs = await loadCompanyJobs(supabase, companyId)
+  const existingJobs = await loadCompanyJobs(supabase, companyId,
+    gentle ? 'id, job_url, experience, title, location, type, salary_range, description' : undefined)
+  const existingById = new Map(existingJobs.map(j => [j.id, j]))
   console.log(`${tag} found ${existingJobs.length} existing jobs in DB`)
 
   // One row per posting: extra rows for the same dedupe key (left over from
@@ -122,7 +153,7 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
 
   for (const job of jobs) {
     if (!job.jobUrl) continue
-    const jobData = {
+    const raw = {
       company_id: companyId,
       company_name: company.name || 'Unknown',
       company_initial: company.logo_initial || '?',
@@ -143,12 +174,14 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
       education_level: job.educationLevel || null,
       work_authorization: job.workAuthorization || null,
     }
+    const jobData: typeof raw = JSON.parse(JSON.stringify(raw, (_k, v) => typeof v === 'string' ? cleanText(v) : v))
 
     const dedupeKey  = jobDedupeKey(job.jobUrl)
     const existingId = existingUrlMap.get(dedupeKey)
 
     if (existingId) {
-      toUpdate.push({ id: existingId, data: updatePatch(jobData) })
+      const patch = updatePatch(jobData)
+      if (!gentle || hasChanges(patch, existingById.get(existingId)!)) toUpdate.push({ id: existingId, data: patch })
     } else {
       toInsert.push({
         id: stableJobId(company.logo_initial, job.jobUrl, job.title),
@@ -162,10 +195,13 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
   console.log(`${tag} classified: ${toInsert.length} to insert, ${toUpdate.length} to update`)
 
   let addedCount = 0
+  let insertsTried = 0
   if (toInsert.length > 0) {
     console.log(`${tag} inserting ${toInsert.length} new jobs`)
     const CHUNK = 50
     for (let i = 0; i < toInsert.length; i += CHUNK) {
+      if (outOfTime()) { partial = true; break }
+      insertsTried = i + CHUNK
       const { error, data } = await supabase
         .from('jobs')
         .upsert(toInsert.slice(i, i + CHUNK), { onConflict: 'id', ignoreDuplicates: true })
@@ -177,14 +213,18 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
       } else {
         console.error(`${tag} upsert error (chunk ${i}):`, error.message)
       }
+      await pace(Math.min(CHUNK, toInsert.length - i))
     }
   }
 
   let updatedCount = 0
+  let updatesTried = 0
   if (toUpdate.length > 0) {
     console.log(`${tag} updating ${toUpdate.length} existing jobs`)
-    const CHUNK = 10
+    const CHUNK = gentle ? 1 : 10
     for (let i = 0; i < toUpdate.length; i += CHUNK) {
+      if (outOfTime()) { partial = true; break }
+      updatesTried = i + CHUNK
       const chunk = toUpdate.slice(i, i + CHUNK)
       const results = await Promise.allSettled(
         chunk.map(({ id, data }) => supabase.from('jobs').update(data).eq('id', id))
@@ -192,6 +232,7 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
       const n = results.filter(r => r.status === 'fulfilled' && !r.value.error).length
       updatedCount += n
       console.log(`${tag} updated chunk ${Math.floor(i / CHUNK) + 1}: ${n}/${chunk.length} rows`)
+      await pace(chunk.length)
     }
   }
 
@@ -200,7 +241,13 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
   // role, so nothing is retired unless the feed returned something.
   if (liveUrlSet.size > 0) {
     if (staleIds.length > 0) {
-      deletedCount = await retireStaleJobs(supabase, staleIds, tag)
+      const STEP = gentle ? 50 : staleIds.length
+      for (let i = 0; i < staleIds.length; i += STEP) {
+        if (outOfTime()) { partial = true; break }
+        const slice = staleIds.slice(i, i + STEP)
+        deletedCount += await retireStaleJobs(supabase, slice, tag)
+        await pace(slice.length)
+      }
     } else {
       console.log(`${tag} no stale jobs to delete`)
     }
@@ -211,8 +258,8 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
   // Queue jobs with no experience for async LLM enrichment — only those still
   // without one (an enriched level is kept across syncs now).
   const toEnrich = [
-    ...toInsert.filter(j => !j.experience).map(j => ({ job_id: j.id, job_title: j.title, company_name: j.company_name })),
-    ...toUpdate.filter(j => !j.data.experience && !existingExperience.get(j.id)).map(j => ({ job_id: j.id, job_title: j.data.title, company_name: j.data.company_name })),
+    ...toInsert.slice(0, insertsTried).filter(j => !j.experience).map(j => ({ job_id: j.id, job_title: j.title, company_name: j.company_name })),
+    ...toUpdate.slice(0, updatesTried).filter(j => !j.data.experience && !existingExperience.get(j.id)).map(j => ({ job_id: j.id, job_title: j.data.title, company_name: j.data.company_name })),
   ]
   if (toEnrich.length > 0) {
     console.log(`${tag} queuing ${toEnrich.length} jobs for LLM experience enrichment`)
@@ -220,7 +267,7 @@ export async function syncCompanyJobs(companyId: string, atsType: string, atsCom
       .upsert(toEnrich.map(j => ({ job_id: j.job_id, job_title: j.job_title, company_name: j.company_name, status: 'pending' })), { onConflict: 'job_id', ignoreDuplicates: true })
   }
 
-  return { addedCount, updatedCount, deletedCount, totalLive: liveJobUrls.length }
+  return { addedCount, updatedCount, deletedCount, totalLive: liveJobUrls.length, ...(partial && { partial }) }
 }
 
 /**
@@ -248,7 +295,7 @@ type ExistingJob = { id: string; job_url: string | null; experience: string | nu
  * PostgREST, which left most of a large board (SpaceX, OpenAI, Anduril)
  * invisible to the sync: never updated, never retired.
  */
-export async function loadCompanyJobs(supabase: ReturnType<typeof createAdminClient>, companyId: string): Promise<ExistingJob[]> {
+export async function loadCompanyJobs(supabase: ReturnType<typeof createAdminClient>, companyId: string, columns = 'id, job_url, experience'): Promise<ExistingJob[]> {
   // Unordered pages: any ORDER BY on this filter makes the planner walk a
   // whole-table index and hit the statement timeout on 30k-row boards.
   // Without an order a page could in theory repeat or skip a row; repeats
@@ -261,9 +308,9 @@ export async function loadCompanyJobs(supabase: ReturnType<typeof createAdminCli
     for (let attempt = 0; attempt < 3; attempt++) {
       ;({ data, error } = await supabase
         .from('jobs')
-        .select('id, job_url, experience')
+        .select(columns)
         .eq('company_id', companyId)
-        .range(from, from + PAGE - 1))
+        .range(from, from + PAGE - 1) as unknown as { data: ExistingJob[] | null; error: { message: string } | null })
       if (!error) break
       await new Promise(r => setTimeout(r, 2000 * (attempt + 1)))
     }
@@ -334,7 +381,7 @@ export async function retireStaleJobs(supabase: ReturnType<typeof createAdminCli
 
 async function fetchGreenhouseJobs(companyId: string) {
   console.log(`[greenhouse:${companyId}] calling API`)
-  const response = await fetch(ATS_APIS.greenhouse(companyId))
+  const response = await atsFetch(ATS_APIS.greenhouse(companyId))
   if (!response.ok) throw new Error(`Greenhouse API returned ${response.status}`)
   const data = await response.json()
   console.log(`[greenhouse:${companyId}] API returned ${data.jobs?.length ?? 0} jobs, parsing`)
@@ -364,7 +411,7 @@ async function fetchGreenhouseJobs(companyId: string) {
 
 async function fetchLeverJobs(companyId: string) {
   console.log(`[lever:${companyId}] calling API`)
-  const response = await fetch(ATS_APIS.lever(companyId))
+  const response = await atsFetch(ATS_APIS.lever(companyId))
   if (!response.ok) throw new Error(`Lever API returned ${response.status}`)
   const data = await response.json()
   console.log(`[lever:${companyId}] API returned ${data?.length ?? 0} jobs, parsing`)
@@ -402,7 +449,7 @@ async function fetchLeverJobs(companyId: string) {
 
 async function fetchAshbyJobs(companyId: string) {
   console.log(`[ashby:${companyId}] calling API`)
-  const response = await fetch(ATS_APIS.ashby(companyId))
+  const response = await atsFetch(ATS_APIS.ashby(companyId))
   if (!response.ok) throw new Error(`Ashby API returned ${response.status}`)
   const data = await response.json()
   const jobs = data.jobs || data.postings || data.results || []
@@ -441,7 +488,7 @@ async function fetchSmartRecruitersJobs(companyId: string) {
   const jobsList: any[] = []
   let offset = 0
   while (true) {
-    const response = await fetch(`${baseUrl}?offset=${offset}&limit=100`)
+    const response = await atsFetch(`${baseUrl}?offset=${offset}&limit=100`)
     if (!response.ok) throw new Error(`SmartRecruiters API returned ${response.status}`)
     const data = await response.json()
     const page = data.content || data.postings || []
@@ -466,7 +513,7 @@ async function fetchSmartRecruitersJobs(companyId: string) {
       let jobDetail = job
       if (job.id) {
         try {
-          const r = await fetch(`https://api.smartrecruiters.com/v1/companies/${companyId}/postings/${job.id}`)
+          const r = await atsFetch(`https://api.smartrecruiters.com/v1/companies/${companyId}/postings/${job.id}`)
           if (r.ok) jobDetail = await r.json()
         } catch {}
       }

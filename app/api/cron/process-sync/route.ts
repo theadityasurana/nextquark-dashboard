@@ -5,93 +5,63 @@ import { after } from 'next/server'
 
 export const maxDuration = 300
 
-// How many companies to process per cron tick (every 30 min). With ~1,600
-// ATS companies scheduled once a day, 48 ticks x 40 = 1,920 syncs/day keeps
-// every company on a daily refresh.
+// Most that one tick picks up. With the 2-week spread on, about 8 are due.
 const BATCH_SIZE = 40
 
-// How many of those run at once. Each is capped by COMPANY_TIMEOUT_MS, so a
-// batch takes at most (BATCH_SIZE / CONCURRENCY) x 45s = 180s, under the 300s limit.
-const CONCURRENCY = 10
+// Two at a time, writing slowly (gentle mode): the database serves live users.
+const CONCURRENCY = 2
 
-// Per-company timeout: if one ATS API hangs, it shouldn't block the whole batch.
-const COMPANY_TIMEOUT_MS = 45_000 // 45 seconds per company
-
-async function syncWithTimeout(
-  companyId: string,
-  atsType: string,
-  atsCompanyId: string
-): Promise<{ ok: true; result: Awaited<ReturnType<typeof syncCompanyJobs>> } | { ok: false; error: string }> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      resolve({ ok: false, error: `Timed out after ${COMPANY_TIMEOUT_MS / 1000}s` })
-    }, COMPANY_TIMEOUT_MS)
-
-    syncCompanyJobs(companyId, atsType, atsCompanyId)
-      .then(result => { clearTimeout(timer); resolve({ ok: true, result }) })
-      .catch(err => { clearTimeout(timer); resolve({ ok: false, error: err?.message || String(err) }) })
-  })
-}
+// Stop starting work and writing after this, well inside maxDuration.
+const BUDGET_MS = 230_000
 
 async function runSyncBatch(entries: Array<{ id: string; company_id: string }>) {
   const supabase = createAdminClient()
+  const deadline = Date.now() + BUDGET_MS
 
   // Fetch all company configs in one query instead of N queries inside the loop
-  const companyIds = entries.map(e => e.company_id)
   const { data: companies } = await supabase
     .from('companies')
     .select('id, name, ats_type, ats_company_id')
-    .in('id', companyIds)
+    .in('id', entries.map(e => e.company_id))
 
   const companyMap = new Map((companies || []).map(c => [c.id, c]))
 
-  // Run all companies in parallel — each has its own timeout so one slow ATS
-  // can't block the others or cause the whole batch to time out on Vercel.
+  const finish = async (entry: { id: string; company_id: string }, status: 'done' | 'failed', result: unknown) => {
+    const now = new Date().toISOString()
+    await supabase.from('job_sync_queue').update({ status, synced_at: now, result }).eq('id', entry.id)
+    await supabase.from('companies')
+      .update({ sync_status: status === 'done' ? 'success' : 'failed', last_synced_at: now })
+      .eq('id', entry.company_id)
+  }
+
   const syncEntry = async (entry: { id: string; company_id: string }) => {
     const company = companyMap.get(entry.company_id)
-
     if (!company?.ats_type || !company?.ats_company_id) {
-      await supabase
-        .from('job_sync_queue')
-        .update({ status: 'failed', synced_at: new Date().toISOString(), result: { error: 'Missing ATS config' } })
-        .eq('id', entry.id)
-      await supabase.from('companies').update({ sync_status: 'failed' }).eq('id', entry.company_id)
-      return
+      return finish(entry, 'failed', { error: 'Missing ATS config' })
     }
 
-    const outcome = await syncWithTimeout(company.id, company.ats_type, company.ats_company_id)
-
-    if (outcome.ok) {
-      await supabase
-        .from('job_sync_queue')
-        .update({ status: 'done', synced_at: new Date().toISOString(), result: outcome.result })
-        .eq('id', entry.id)
-      await supabase
-        .from('companies')
-        .update({ sync_status: 'success', last_synced_at: new Date().toISOString() })
-        .eq('id', company.id)
-    } else {
-      console.error(`[process-sync] failed for ${company.name}: ${outcome.error}`)
-      await supabase
-        .from('job_sync_queue')
-        .update({ status: 'failed', synced_at: new Date().toISOString(), result: { error: outcome.error } })
-        .eq('id', entry.id)
-      await supabase
-        .from('companies')
-        .update({ sync_status: 'failed', last_synced_at: new Date().toISOString() })
-        .eq('id', company.id)
+    await supabase.from('job_sync_queue').update({ status: 'running' }).eq('id', entry.id)
+    try {
+      const result = await syncCompanyJobs(company.id, company.ats_type, company.ats_company_id, { deadline })
+      // Unfinished: back in the queue, the next tick carries on where this stopped.
+      if (result.partial) await supabase.from('job_sync_queue').update({ status: 'pending' }).eq('id', entry.id)
+      else await finish(entry, 'done', result)
+    } catch (err: any) {
+      console.error(`[process-sync] failed for ${company.name}: ${err?.message || err}`)
+      await finish(entry, 'failed', { error: err?.message || String(err) })
     }
   }
 
+  // Companies not reached before the deadline stay pending for the next tick.
   const pending = [...entries]
-  await Promise.allSettled(Array.from({ length: Math.min(CONCURRENCY, pending.length) }, async () => {
-    for (let entry = pending.shift(); entry; entry = pending.shift()) {
+  await Promise.allSettled(Array.from({ length: CONCURRENCY }, async () => {
+    for (let entry = pending.shift(); entry && Date.now() < deadline; entry = pending.shift()) {
       try { await syncEntry(entry) } catch (err) { console.error('[process-sync] entry crashed:', err) }
     }
   }))
 }
 
-// Called every 30 min by Vercel cron (GET) or pg_cron via pg_net (POST)
+// Called by pg_cron via pg_net (POST) while companies are due
 export async function GET(request: NextRequest) {
   return handler(request)
 }
@@ -132,12 +102,6 @@ async function handler(request: NextRequest) {
     }
 
     entries = data
-    const entryIds = entries.map(e => e.id)
-    const companyIds = entries.map(e => e.company_id)
-    await Promise.all([
-      supabase.from('job_sync_queue').update({ status: 'running' }).in('id', entryIds),
-      supabase.from('companies').update({ sync_status: 'running' }).in('id', companyIds),
-    ])
   }
 
   after(runSyncBatch(entries))

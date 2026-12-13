@@ -8,11 +8,18 @@ export async function GET() {
   const supabase = createAdminClient()
   const { data, error } = await supabase.rpc("admin_vercel_crons")
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ jobs: data ?? [] })
+  // null until migration 102 is applied: the panel then hides the switch.
+  const { data: spread } = await supabase.rpc("admin_sync_spread")
+  return NextResponse.json({ jobs: data ?? [], spread: spread ?? null })
 }
 
 export async function POST(req: Request) {
-  const { jobname, active } = await req.json().catch(() => ({}))
+  const { jobname, active, spread } = await req.json().catch(() => ({}))
+  if (typeof spread === "boolean") {
+    const { error } = await createAdminClient().rpc("admin_set_sync_spread", { p_on: spread })
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+    return NextResponse.json({ ok: true })
+  }
   if (typeof jobname !== "string" || typeof active !== "boolean") {
     return NextResponse.json({ error: "jobname and active are required" }, { status: 400 })
   }

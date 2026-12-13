@@ -34,8 +34,8 @@ const INFO: Record<string, {
     label: "ATS job sync",
     impact: "Medium",
     schedule: "Every 10 min, 00:30–06:30 IST",
-    what: "Downloads job listings from company job boards (Greenhouse, Ashby, Lever), 40 companies per run, and adds new roles / closes removed ones.",
-    on: "The job feed stays fresh: new roles show up overnight, closed roles disappear.",
+    what: "Downloads job listings from company job boards (Greenhouse, Ashby, Lever, SmartRecruiters) and adds new roles / removes closed ones. Writes slowly and only what changed, so users aren't affected.",
+    on: "The job feed stays up to date: new roles appear and closed roles disappear as each company's turn comes.",
     off: "No new jobs are imported and closed roles stay listed. The feed slowly goes stale (noticeable after a day or two). Nothing is lost: turning it back on resumes where it left off.",
     safeToPause: "Yes, for a day or two. Turn it back on before the feed looks stale.",
   },
@@ -69,12 +69,14 @@ export function VercelJobsPanel() {
   const [jobs, setJobs] = useState<CronJob[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [spread, setSpread] = useState<boolean | null>(null)
 
   const load = useCallback(async () => {
     const res = await fetch("/api/vercel-jobs")
     const data = await res.json().catch(() => ({}))
     if (!res.ok) { setError(data.error || "Couldn't load jobs"); return }
     setError(null)
+    setSpread(data.spread ?? null)
     const order = Object.keys(INFO)
     setJobs((data.jobs as CronJob[]).sort((a, b) => order.indexOf(a.jobname) - order.indexOf(b.jobname)))
   }, [])
@@ -94,6 +96,21 @@ export function VercelJobsPanel() {
     const data = await res.json().catch(() => ({}))
     if (res.ok) toast.success(`${INFO[job.jobname]?.label ?? job.jobname} ${active ? "turned on" : "paused"}`)
     else toast.error(data.error || "Couldn't change the job")
+    setBusy(null)
+    load()
+  }
+
+  const toggleSpread = async (on: boolean) => {
+    setBusy("spread")
+    setSpread(on)
+    const res = await fetch("/api/vercel-jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spread: on }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok) toast.success(on ? "Job sync spread over 2 weeks" : "Job sync back to overnight")
+    else toast.error(data.error || "Couldn't change the schedule")
     setBusy(null)
     load()
   }
@@ -133,7 +150,7 @@ export function VercelJobsPanel() {
                       </div>
                       <p className="mt-1 text-[13px] text-muted-foreground">{info.what}</p>
                       <p className="mt-1 text-[11px] text-muted-foreground">
-                        {info.schedule} · {Number(j.runs_24h).toLocaleString()} calls in the last 24h
+                        {j.jobname === "process-job-sync" && spread ? "Every 10 min, all day" : info.schedule} · {Number(j.runs_24h).toLocaleString()} calls in the last 24h
                         {j.last_run ? ` · last run ${istString(j.last_run, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} IST` : ""}
                       </p>
                     </div>
@@ -144,6 +161,19 @@ export function VercelJobsPanel() {
                       aria-label={`${j.active ? "Pause" : "Turn on"} ${info.label}`}
                     />
                   </div>
+                  {j.jobname === "process-job-sync" && spread !== null && (
+                    <div className="flex items-start gap-4 rounded-md border border-border px-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-medium">Spread over 2 weeks</p>
+                        <p className="text-[12px] text-muted-foreground">
+                          {spread
+                            ? "A few companies every 10 minutes, so each is checked once in 14 days. Lightest on the database; new and closed roles can be up to 2 weeks behind."
+                            : "Up to 1,400 companies a night between 00:30 and 06:30 IST."}
+                        </p>
+                      </div>
+                      <Switch checked={spread} disabled={busy === "spread"} onCheckedChange={toggleSpread} aria-label="Spread job sync over 2 weeks" />
+                    </div>
+                  )}
                   <div className="grid gap-2 text-[12px] sm:grid-cols-2">
                     <div className={`rounded-md px-3 py-2 ${j.active ? "bg-success/10 ring-1 ring-success/30" : "bg-muted/50"}`}>
                       <p className="font-medium text-foreground">When on</p>
