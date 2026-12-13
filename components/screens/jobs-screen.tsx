@@ -34,9 +34,7 @@ export function JobsScreen() {
   const [isEditing, setIsEditing] = useState(false)
   const [editForm, setEditForm] = useState<Record<string, unknown>>({})
 
-  // Sync session state — fetched from Supabase on mount so any device/tab sees live status
-  const [syncSessionId, setSyncSessionId] = useState<string | null>(null)
-  const [syncLoading, setSyncLoading] = useState(false)
+  // Background task state — fetched from Supabase on mount so any device/tab sees live status
   const [cleanupSessionId, setCleanupSessionId] = useState<string | null>(null)
   const [cleanupLoading, setCleanupLoading] = useState(false)
   const [enrichSessionId, setEnrichSessionId] = useState<string | null>(null)
@@ -63,12 +61,10 @@ export function JobsScreen() {
           if (row.type === 'cleanup') setCleanupSessionId(row.id)
           else if (row.type === 'enrich') setEnrichSessionId(row.id)
           else if (row.type === 'backfill_desc') setDescBackfillSessionId(row.id)
-          else setSyncSessionId(row.id)
         }
       })
   }, [])
 
-  const handleSyncComplete = useCallback(() => { refreshJobs() }, [refreshJobs])
   const handleCleanupComplete = useCallback(() => { refreshJobs() }, [refreshJobs])
   const handleEnrichComplete = useCallback(() => { refreshJobs() }, [refreshJobs])
   const handleDescBackfillComplete = useCallback(() => { refreshJobs() }, [refreshJobs])
@@ -327,31 +323,6 @@ export function JobsScreen() {
             <Button
               size="sm"
               variant="outline"
-              className="gap-1.5 text-xs"
-              disabled={syncLoading}
-              onClick={async () => {
-                setSyncLoading(true)
-                setSyncSessionId(null)
-                try {
-                  const res = await fetch("/api/ats-sync-all", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({}),
-                  })
-                  const data = await res.json()
-                  if (data.error) alert(`Error: ${data.error}`)
-                  else setSyncSessionId(data.sessionId)
-                } catch { alert("Failed to start sync") }
-                finally { setSyncLoading(false) }
-              }}
-            >
-              {syncLoading ? <Loader className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-              {syncLoading ? "Starting…" : "Sync All ATS"}
-            </Button>
-
-            <Button
-              size="sm"
-              variant="outline"
               className="gap-1.5 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
               disabled={cleanupLoading}
               onClick={async () => {
@@ -438,15 +409,6 @@ export function JobsScreen() {
       </div>
 
       <div className="flex flex-col gap-3">
-        {syncSessionId && (
-          <SyncProgressBar
-            sessionId={syncSessionId}
-            mode="sync"
-            onComplete={handleSyncComplete}
-            onDismiss={() => setSyncSessionId(null)}
-          />
-        )}
-
         {cleanupSessionId && (
           <SyncProgressBar
             sessionId={cleanupSessionId}

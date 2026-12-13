@@ -19,7 +19,6 @@ const LIMITS: Record<string, RateLimit> = {
   '/api/auto-apply-queue':{ requests: 30,  windowSeconds: 60 },
   '/api/live-queue':      { requests: 120, windowSeconds: 60 },
   '/api/ats-sync':        { requests: 20,  windowSeconds: 60 },
-  '/api/ats-sync-all':    { requests: 5,   windowSeconds: 60 },
   '/api/cleanup-jobs':    { requests: 5,   windowSeconds: 60 },
 }
 const DEFAULT_LIMIT: RateLimit = { requests: 120, windowSeconds: 60 }

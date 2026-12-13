@@ -21,7 +21,6 @@ import {
   Search, Plus, ChevronRight, Globe, ExternalLink, RefreshCw, BarChart3,
   Upload, Building2, MapPin, Users, Linkedin, FileText, ImageIcon, Briefcase, X, Edit2, Save, Zap, ChevronsUpDown, Gift, Check, Trash2, AlertTriangle, Clock
 } from "lucide-react"
-import { SyncProgressBar } from "@/components/sync-progress-bar"
 import { PageHeader, Panel, StatCard, KpiGrid, Meter, TableHead, EmptyState, SearchField, Pagination, TableSkeleton } from "@/components/ui/dashboard"
 
 const jsonFetcher = async (url: string) => {
@@ -92,29 +91,6 @@ export function CompaniesScreen() {
     selectedCompany ? `/api/jobs?companyId=${selectedCompany.id}&limit=100` : null, jsonFetcher, { revalidateOnFocus: false })
   const selectedCompanyJobs = (companyJobsResp?.data ?? []).map((j) => ({ id: j.id as string, title: j.title as string, location: j.location as string, status: j.status as string, companyId: j.company_id as string, jobType: j.job_type as string, salary: j.salary_range as string, portalUrl: j.portal_url as string } as any))
   const selectedCompanyJobTotal = companyJobsResp?.total ?? selectedCompanyJobs.length
-
-  // Sync all state
-  const [isSyncingAll, setIsSyncingAll] = useState(false)
-  const [syncSessionId, setSyncSessionId] = useState<string | null>(null)
-
-  const handleSyncAllJobs = async () => {
-    if (isSyncingAll) return
-    setIsSyncingAll(true)
-    setSyncSessionId(null)
-    try {
-      const res = await fetch("/api/ats-sync-all", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      })
-      const data = await res.json()
-      if (data.error) throw new Error(data.error)
-      setSyncSessionId(data.sessionId)
-    } catch (err) {
-      alert(`Sync failed: ${err}`)
-      setIsSyncingAll(false)
-    }
-  }
 
   // ATS preview state
   const [showPreview, setShowPreview] = useState(false)
@@ -290,10 +266,6 @@ export function CompaniesScreen() {
         description="Every employer Iris applies to, with its job portal and sync health."
         actions={
           <>
-            <Button size="sm" variant="outline" className="gap-2" onClick={handleSyncAllJobs} disabled={isSyncingAll}>
-              <RefreshCw className={`h-3.5 w-3.5 ${isSyncingAll ? "animate-spin" : ""}`} />
-              {isSyncingAll ? "Syncing…" : "Sync latest jobs"}
-            </Button>
             <Button size="sm" className="gap-1.5" onClick={() => setShowAddForm(true)}>
               <Plus className="h-3.5 w-3.5" /> Add company
             </Button>
@@ -312,16 +284,6 @@ export function CompaniesScreen() {
           delta={syncFailures === 0 ? "All clear" : "Needs attention"} deltaTone={syncFailures === 0 ? "positive" : "negative"}
           footnote="last sync attempt failed" />
       </KpiGrid>
-
-      {syncSessionId && (
-        <SyncProgressBar
-          sessionId={syncSessionId}
-          onComplete={() => {
-            setIsSyncingAll(false)
-            Promise.all([refreshJobs(), refreshCompanies()])
-          }}
-        />
-      )}
 
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
