@@ -5,6 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import { useApi } from "@/lib/api-cache"
 import { Panel, PanelHeader, chartTooltip, axisTick, gridStroke, SERIES } from "@/components/ui/dashboard"
 import type { FunnelPayload } from "@/app/api/funnel-events/route"
+import { PwaInstalls } from "@/components/pwa-installs"
 
 /**
  * Website funnels (Marketing → Funnels): the exit popup that sends leavers to the free job
@@ -88,6 +89,8 @@ export function WebsiteFunnels({ refreshKey, range }: { refreshKey: number; rang
       {(error || data?.error) && (
         <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">Couldn&apos;t load funnel data: {data?.error || error?.message}</div>
       )}
+
+      <PwaInstalls refreshKey={refreshKey} />
 
       <Panel>
         <PanelHeader title="Exit popup → free job lists" description="People about to leave the landing, upgrade or plans page, shown the free Google Sheets instead" />
