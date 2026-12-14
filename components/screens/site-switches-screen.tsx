@@ -12,7 +12,7 @@ import { istString } from "@/lib/ist"
 
 type Row = { key: string; enabled: boolean; updated_at: string }
 
-const SWITCHES: { key: string; title: string; on: string; off: string; body: string; confirmOff?: string }[] = [
+const SWITCHES: { key: string; title: string; on: string; off: string; body: string; confirmOff?: string; defaultOff?: boolean }[] = [
   {
     key: "iris_auto_apply",
     title: "Iris auto-apply",
@@ -35,6 +35,14 @@ const SWITCHES: { key: string; title: string; on: string; off: string; body: str
     on: "Visible",
     off: "Hidden",
     body: "Every \"Download on the App Store\" / \"Get it on Google Play\" button and link on irisjobs.live: landing page, blog, about pages, sign-in, the web app sidebar and settings. Turning it off hides them all within about a minute. The mobile apps themselves are not affected.",
+  },
+  {
+    key: "web_inbox_lock",
+    title: "Lock the website inbox for free users",
+    on: "Locked for free users",
+    off: "Open to everyone",
+    body: "When on, people on the free plan see their irisjobs.live inbox blurred, with an Upgrade button that leads to pricing. Premium users and anyone with web credits are not affected. Takes effect within about a minute (after a reload for open pages). The mobile app's inbox is not affected.",
+    defaultOff: true,
   },
   {
     key: "web_inbox_reply",
@@ -185,9 +193,9 @@ function Switches() {
     <div className="space-y-5">
       {SWITCHES.map(s => {
         const row = rows?.find(r => r.key === s.key)
-        const on = row ? row.enabled : true
+        const on = row ? row.enabled : !s.defaultOff
         return (
-          <Card key={s.key} className={on ? "" : "border-amber-500/60"}>
+          <Card key={s.key} className={on || s.defaultOff ? "" : "border-amber-500/60"}>
             <CardContent className="flex flex-wrap items-center justify-between gap-4 py-5">
               <div className="max-w-2xl">
                 <div className="flex items-center gap-2 font-semibold">{s.title}
