@@ -42,9 +42,14 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { label: "Marketing",        href: "/marketing", icon: TrendingUp },
       { label: "Sales & Outreach", href: "/outreach",  icon: MessageCircle },
       { label: "Share & Earn",     href: "/earn",      icon: HandCoins },
-      { label: "Promo codes",      href: "/promo-codes", icon: Tag },
       { label: "Emails",           href: "/emails",        icon: Mail },
       { label: "Notifications",    href: "/notifications", icon: BellRing },
+    ],
+  },
+  {
+    title: "Promo codes",
+    items: [
+      { label: "Promo codes", href: "/promo-codes", icon: Tag },
     ],
   },
   {

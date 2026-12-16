@@ -3,6 +3,7 @@ import { cachedValue, invalidateCached } from '@/lib/server-cache'
 import { getKernelApiKey } from '@/lib/kernel'
 import { QUEUE_ATS } from '@/lib/queue-ats'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { planOf, periodOf, subscriptionState } from '@/lib/plans'
 
 // Columns the queue screen actually renders — avoids pulling large JSONB fields
 // (experience, education, run_timeline, answer_bank) on every queue load.
@@ -120,7 +121,19 @@ export async function GET(request: Request) {
       console.error('Supabase error:', error)
       return Response.json({ error: error.message }, { status: 500 })
     }
-    return Response.json({ rows: data ?? [], total: count ?? 0, page, limit, ...summary })
+    // Each person's plan and whether it is still in force, from the same rules as the Users page.
+    const rows = (data ?? []) as unknown as { user_id: string }[]
+    const ids = [...new Set(rows.map((r) => r.user_id).filter(Boolean))]
+    const info = new Map<string, { plan: string | null; period: string; state: string; ends: string | null }>()
+    if (ids.length) {
+      const { data: profs } = await supabase.from('profiles')
+        .select('id, subscription_type, subscription_plan, subscription_status, subscription_end_date, billing_period').in('id', ids)
+      for (const pr of profs ?? []) {
+        info.set(pr.id, { plan: planOf(pr), period: periodOf(pr), state: subscriptionState(pr), ends: pr.subscription_end_date ?? null })
+      }
+    }
+    const withPlan = rows.map((r) => ({ ...r, plan_info: info.get(r.user_id) ?? null }))
+    return Response.json({ rows: withPlan, total: count ?? 0, page, limit, ...summary })
   } catch (err) {
     console.error('Fetch error:', err)
     return Response.json({ error: err instanceof Error ? err.message : 'Failed to fetch' }, { status: 500 })

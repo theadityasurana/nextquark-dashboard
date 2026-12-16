@@ -1,6 +1,6 @@
 "use client"
 
-import { istString, istTimeString } from "@/lib/ist"
+import { istString, istTimeString, istDateString } from "@/lib/ist"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { GroupBadge, PlatformBadge, useExperimentGroups, usePlatforms } from "@/components/iris-user-tools"
 import { Card, CardContent } from "@/components/ui/card"
@@ -637,6 +637,13 @@ export function QueueScreen() {
           const chip = "inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium"
           const signals: React.ReactNode[] = []
           if (app.knockout_blocked) signals.push(<span key="ko" className={`${chip} border-destructive/25 bg-destructive/10 text-destructive`} title={app.knockout_reason || app.last_error || ''}><CircleSlash className="h-2.5 w-2.5 shrink-0" /><span className="truncate">Won&apos;t apply{(app.knockout_reason || app.last_error) ? ` · ${app.knockout_reason || app.last_error}` : ''}</span></span>)
+          { const pi = (app as any).plan_info as { plan: string | null; period: string; state: string; ends: string | null } | null | undefined
+            if (pi && pi.state !== 'free' && pi.plan) {
+              const live = pi.state === 'active' || pi.state === 'grace' || pi.state === 'cancelled'
+              const label = pi.state === 'lapsed' ? 'expired' : pi.state === 'cancelled' ? 'cancelled' : pi.state === 'grace' ? 'grace period' : 'active'
+              const endTxt = pi.ends ? ` · ${pi.state === 'lapsed' ? 'ended' : 'until'} ${istDateString(pi.ends, { day: "numeric", month: "short" })}` : ''
+              signals.push(<span key="plan" className={`${chip} ${live && pi.state !== 'cancelled' ? 'border-success/25 bg-success/10 text-success' : 'border-destructive/25 bg-destructive/10 text-destructive'}`} title={`${pi.plan} ${pi.period}`}><Crown className="h-2.5 w-2.5 shrink-0" /><span className="truncate capitalize">{pi.plan} {pi.period === 'quarterly' ? '(3 mo)' : ''}· {label}{endTxt}</span></span>)
+            } else if (pi) signals.push(<span key="plan" className={`${chip} border-border text-muted-foreground`}>Free plan</span>) }
           if (!app.knockout_blocked && (app.coverage_blocking_missing?.length ?? 0) > 0) signals.push(<span key="miss" className={`${chip} border-orange-500/25 bg-orange-500/10 text-orange-500`}><TriangleAlert className="h-2.5 w-2.5 shrink-0" /><span className="truncate">Missing: {app.coverage_blocking_missing!.join(", ")}</span></span>)
           if (!app.knockout_blocked && app.coverage_percent != null && app.coverage_percent < 100 && !(app.coverage_blocking_missing?.length)) signals.push(<span key="cov" className={`${chip} border-border text-muted-foreground`}>{app.coverage_percent}% fillable</span>)
           if (app.confirmation_id) signals.push(<span key="conf" className={`${chip} border-success/25 bg-success/10 font-mono text-success`}><Receipt className="h-2.5 w-2.5 shrink-0" /><span className="truncate">{app.confirmation_id}</span></span>)
