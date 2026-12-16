@@ -55,9 +55,12 @@ describe("cachedRoute", () => {
     expect(await (await cachedRoute(req(), 1000, ok({ n: 1 }))).json()).toEqual({ n: 1 })
   })
 
-  it("treats an error in a 200 body as a failure", async () => {
-    await cachedRoute(req(), 1000, async () => Response.json({ error: "no table" }))
-    expect(await (await cachedRoute(req(), 1000, ok({ error: null, n: 1 }))).json()).toEqual({ error: null, n: 1 })
+  it("serves a 200 whose body has an error field as a normal answer", async () => {
+    // Some routes (download-analytics) legitimately answer 200 with an `error` field;
+    // treating that as a failure turned them into 500s (74c87d5).
+    const first = await cachedRoute(req(), 1000, async () => Response.json({ error: "no table" }))
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual({ error: "no table" })
   })
 
   it("makes one database call for simultaneous requests", async () => {
