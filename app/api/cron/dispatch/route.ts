@@ -3,6 +3,7 @@ import { after, NextRequest, NextResponse } from "next/server"
 import { LEASE_SECONDS, runClaimedApplication } from "@/lib/application-runner"
 import { reconcileSubmissionsFromEmail } from "@/lib/submission-email"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { kernelFreeSlots } from "@/lib/kernel-capacity"
 
 /**
  * Server-side automatic dispatch, so applications start whether or not any
@@ -41,10 +42,21 @@ async function handler(request: NextRequest) {
   const { data: reclaimed, error: reclaimError } = await supabase.rpc("reclaim_expired_leases")
   if (reclaimError) console.error(`[dispatch] reclaim failed: ${reclaimError.message}`)
 
-  const { data, error } = await supabase.rpc("claim_applications", {
+  // Start only as many as Kernel really has free browsers for (see lib/kernel-capacity.ts).
+  const free = await kernelFreeSlots()
+  if (free === 0) {
+    console.log("[dispatch] Kernel has no free browser, waiting for one to close")
+    await supabase.from("worker_heartbeats").upsert({ worker_id: "vercel-cron", last_seen: new Date().toISOString(), active: 0 })
+    return NextResponse.json({ claimed: 0, ids: [], reclaimed: reclaimed ?? 0, waiting: "Kernel has no free browser" })
+  }
+  let { data, error } = await supabase.rpc("claim_applications", {
     p_worker: workerId,
     p_lease_seconds: LEASE_SECONDS,
+    ...(free === null ? {} : { p_max: free }),
   })
+  if (error && free !== null && /p_max|schema cache|could not find/i.test(error.message)) {
+    ;({ data, error } = await supabase.rpc("claim_applications", { p_worker: workerId, p_lease_seconds: LEASE_SECONDS }))
+  }
   if (error) {
     console.error(`[dispatch] claim failed: ${error.message}`)
     return NextResponse.json({ error: error.message }, { status: 500 })
