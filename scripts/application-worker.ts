@@ -16,6 +16,7 @@ import { LEASE_SECONDS, runClaimedApplication } from "../lib/application-runner"
 import { reconcileSubmissionsFromEmail } from "../lib/submission-email"
 import { createAdminClient } from "../lib/supabase/admin"
 import { kernelFreeSlots } from "../lib/kernel-capacity"
+import { kernelCreditGate } from "../lib/kernel-credit-gate"
 
 const WORKER_ID = process.env.WORKER_ID || `${hostname()}-${process.pid}`
 const POLL_MS = 3_000
@@ -60,6 +61,11 @@ async function runOne(id: string) {
 
 async function tick() {
   if (stopping) return
+  const credit = await kernelCreditGate()
+  if (!credit.ok) {
+    if (Date.now() - lastFullLog > 60_000) { lastFullLog = Date.now(); log(`${credit.reason} Closed ${credit.killed} session(s); pending applications stay queued.`) }
+    return
+  }
   const free = await kernelFreeSlotsNow()
   if (free === 0) {
     if (Date.now() - lastFullLog > 60_000) { lastFullLog = Date.now(); log("Kernel has no free browser, waiting for one to close before starting the next application") }

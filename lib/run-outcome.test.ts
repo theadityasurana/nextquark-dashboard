@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest"
 import { classifyLiveness, classifyResume, decideRunAction, greenhouseBoardCandidates, greenhousePosting, resolveDirectApplyUrl } from "./run-outcome"
 
+describe("decideRunAction: Kernel out of credits", () => {
+  it("puts the application back without spending a try", () => {
+    for (const error of ["Kernel: missing credits", "Insufficient credits on this account", "402 Payment Required"]) {
+      expect(decideRunAction({ error }, 1, 2)).toMatchObject({ kind: "retry", countsAsAttempt: false })
+    }
+  })
+})
+
 describe("decideRunAction", () => {
   it("completes on success", () => {
     expect(decideRunAction({ success: true }, 1, 3).kind).toBe("completed")

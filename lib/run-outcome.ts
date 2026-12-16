@@ -23,7 +23,7 @@ export interface RunResultLike {
 }
 
 /** Our account or infrastructure failed. The posting is fine, so no try is spent. */
-const INFRA_RE = /plan needs payment method|write operations are blocked|invalid or disabled api key|rate limit|retry-after|browser provider|concurrent.session|session cap|request timed out|connection error|browser session no longer exists/i
+const INFRA_RE = /plan needs payment method|write operations are blocked|invalid or disabled api key|rate limit|retry-after|browser provider|concurrent.session|session cap|request timed out|connection error|browser session no longer exists|(missing|insufficient|no|out of|run out of) (kernel )?credits?|payment required/i
 
 const RETRY_BACKOFF_SECONDS = 120
 const INFRA_BACKOFF_SECONDS = 300

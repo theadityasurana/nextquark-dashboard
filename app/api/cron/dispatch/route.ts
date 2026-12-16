@@ -4,6 +4,7 @@ import { LEASE_SECONDS, runClaimedApplication } from "@/lib/application-runner"
 import { reconcileSubmissionsFromEmail } from "@/lib/submission-email"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { kernelFreeSlots } from "@/lib/kernel-capacity"
+import { kernelCreditGate } from "@/lib/kernel-credit-gate"
 
 /**
  * Server-side automatic dispatch, so applications start whether or not any
@@ -41,6 +42,15 @@ async function handler(request: NextRequest) {
 
   const { data: reclaimed, error: reclaimError } = await supabase.rpc("reclaim_expired_leases")
   if (reclaimError) console.error(`[dispatch] reclaim failed: ${reclaimError.message}`)
+
+  // No Kernel key with credit: close every session and leave the queue pending
+  // until a new key (or a top-up) is in, rather than failing everything.
+  const credit = await kernelCreditGate()
+  if (!credit.ok) {
+    console.log(`[dispatch] ${credit.reason} Closed ${credit.killed} session(s).`)
+    await supabase.from("worker_heartbeats").upsert({ worker_id: "vercel-cron", last_seen: new Date().toISOString(), active: 0 })
+    return NextResponse.json({ claimed: 0, ids: [], reclaimed: reclaimed ?? 0, waiting: credit.reason, closedSessions: credit.killed })
+  }
 
   // Start only as many as Kernel really has free browsers for (see lib/kernel-capacity.ts).
   const free = await kernelFreeSlots()
