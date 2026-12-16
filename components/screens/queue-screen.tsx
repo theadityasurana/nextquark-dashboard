@@ -83,6 +83,37 @@ function InfoTip({ text }: { text: string }) {
 
 // Kept in memory only, for the moment between leaving this tab and coming back.
 
+interface KernelCredits {
+  available: boolean
+  reason?: string
+  remainingUsd?: number | null
+  allowanceUsd?: number | null
+  grossSpendUsd?: number | null
+  netSpendUsd?: number | null
+}
+
+const usd = (v: number | null | undefined) =>
+  v == null ? "—" : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/** Kernel credit left on the org behind the configured API key (Kernel caches it for 5 min). */
+function KernelCreditsStat() {
+  const { data, error } = useSWR<KernelCredits>("/api/kernel-credits", queueFetcher, { refreshInterval: 5 * 60_000, revalidateOnFocus: false })
+  if (error) return <MiniStat label="Kernel credits left" value="—" hint="Couldn't reach Kernel" />
+  if (!data) return <MiniStat label="Kernel credits left" value="…" />
+  if (!data.available) return <MiniStat label="Kernel credits left" value="—" hint={data.reason} />
+  const low = data.remainingUsd != null && data.allowanceUsd ? data.remainingUsd / data.allowanceUsd < 0.1 : false
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <MiniStat
+        label="Kernel credits left"
+        value={<span className={low ? "text-destructive" : undefined}>{usd(data.remainingUsd)}</span>}
+        hint={data.allowanceUsd != null ? `of ${usd(data.allowanceUsd)} credit` : undefined}
+      />
+      <MiniStat label="Kernel spend this month" value={usd(data.grossSpendUsd)} hint={data.netSpendUsd != null ? `${usd(data.netSpendUsd)} after credits` : undefined} />
+    </div>
+  )
+}
+
 export function QueueScreen() {
   const [selectedApp, setSelectedApp] = useState<LiveApplicationQueue | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
@@ -431,6 +462,8 @@ export function QueueScreen() {
           <MiniStat key={s.label} label={s.label} value={s.value} dot={s.dot} active={activeTab === s.tab} onClick={() => selectTab(s.tab)} />
         ))}
       </div>
+
+      <KernelCreditsStat />
 
       {/* Dispatch controls */}
       <Panel>
