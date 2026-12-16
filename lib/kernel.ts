@@ -1,5 +1,5 @@
 import { createAdminClient } from "./supabase/admin"
-import { pickPoolKey, clearPickedKey } from "./kernel-keys"
+import { pickActiveKey, clearPickedKey } from "./kernel-keys"
 import axios from "axios"
 import Kernel, { ConflictError, RateLimitError, APIError } from "@onkernel/sdk"
 import { detectPortal, resolveApplyUrl } from "./portal-detector"
@@ -165,8 +165,8 @@ async function getKeys(): Promise<{ apiKey: string; geminiKey: string; openAiKey
   }
   try {
     const { data } = await supabase.from("settings").select("kernelApiKey, geminiApiKey, openAiApiKey, openRouterApiKey, groqApiKey, captchaSolverApiKey").single()
-    // The Settings pool wins; the env var and the single settings key are the fallback.
-    cachedKernelApiKey = (await pickPoolKey()) || process.env.KERNEL_API_KEY || data?.kernelApiKey || ""
+    // The Vercel key is used while it has credit; then the Settings key list, in order.
+    cachedKernelApiKey = (await pickActiveKey(process.env.KERNEL_API_KEY)) || data?.kernelApiKey || ""
     cachedGeminiApiKey = process.env.GEMINI_API_KEY || data?.geminiApiKey || ""
     cachedOpenAiApiKey = process.env.OPENAI_API_KEY || data?.openAiApiKey || ""
     cachedOpenRouterApiKey = process.env.OPENROUTER_API_KEY || data?.openRouterApiKey || ""
@@ -188,10 +188,10 @@ async function getKeys(): Promise<{ apiKey: string; geminiKey: string; openAiKey
  * dispatch gate reads the plan's concurrency limit with it.
  */
 export async function getKernelApiKey(): Promise<string> {
-  // Ask the pool each time (it keeps its own short cache) so a rotation shows up
+  // Ask each time (the picker keeps its own short cache) so a rotation shows up
   // here without waiting for the next run to clear the cached key.
-  const pooled = await pickPoolKey()
-  if (pooled) return pooled
+  const picked = await pickActiveKey(process.env.KERNEL_API_KEY)
+  if (picked) return picked
   const { apiKey } = await getKeys()
   return apiKey
 }

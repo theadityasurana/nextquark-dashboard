@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { clearCachedKernelKey } from '@/lib/kernel'
-import { checkKernelKey, listKeyRows, maskKey, pickPoolKey, refreshKeyRow, type KernelKeyRow } from '@/lib/kernel-keys'
+import { checkKernelKey, listKeyRows, maskKey, pickActiveKey, primaryKeyUsage, refreshKeyRow, type KernelKeyRow } from '@/lib/kernel-keys'
 
 /**
  * The Kernel key pool behind Settings → Kernel API keys.
@@ -26,8 +26,10 @@ export async function GET(request: Request) {
       ),
     )
     clearCachedKernelKey()
-    const active = await pickPoolKey()
-    return Response.json({ keys: rows.map((r) => present(r, active)) })
+    const vercelKey = process.env.KERNEL_API_KEY
+    const active = await pickActiveKey(vercelKey)
+    const primary = vercelKey ? { masked: maskKey(vercelKey), active: active === vercelKey, ...(await primaryKeyUsage(vercelKey)) } : null
+    return Response.json({ primary, keys: rows.map((r) => present(r, active)) })
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : 'Failed to load keys' }, { status: 500 })
   }

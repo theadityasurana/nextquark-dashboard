@@ -175,7 +175,7 @@ export function SettingsScreen() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-            Used only when the Kernel API keys list above has no usable key.{" "}
+            Last resort, used only if neither the Vercel key nor the list above has credit.{" "}
             <a href="https://kernel.sh" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
               kernel.sh
             </a>

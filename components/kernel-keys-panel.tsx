@@ -29,7 +29,7 @@ const fetcher = async (url: string) => {
   const res = await fetch(url)
   const body = await res.json()
   if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`)
-  return body as { keys: PoolKey[] }
+  return body as { keys: PoolKey[]; primary: (Omit<PoolKey, 'id' | 'label' | 'enabled' | 'checked_at' | 'last_error'> & { last_error: string | null }) | null }
 }
 
 const usd = (v: number | null) => (v == null ? "—" : `$${v.toFixed(2)}`)
@@ -93,10 +93,28 @@ export function KernelKeysPanel() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-          Add as many keys as you like. The app uses the first one with credit left, in the order added, and moves to the next on its own when a key runs out
-          or is rejected — no Vercel change or redeploy. These keys take priority over <code>KERNEL_API_KEY</code>, which is only the fallback when this list has nothing usable.
-          Credit is read from Kernel, which updates it every few minutes.
+          The key set in Vercel (<code>KERNEL_API_KEY</code>) is used first. When it runs out or is rejected, the app moves to the first key below that still has credit,
+          in the order added, and then the next one — no Vercel change or redeploy. Credit is read from Kernel, which updates it every few minutes.
         </div>
+
+        {data?.primary && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <span>Vercel key (first choice)</span>
+                {data.primary.active ? <Badge className="bg-success/15 text-success border-0">In use</Badge>
+                  : data.primary.status === "exhausted" ? <Badge className="bg-destructive/15 text-destructive border-0">Expired · no credit</Badge>
+                  : data.primary.status === "invalid" ? <Badge className="bg-destructive/15 text-destructive border-0">Rejected</Badge>
+                  : <Badge variant="outline">Ready</Badge>}
+              </p>
+              <p className="font-mono text-xs text-muted-foreground">{data.primary.masked}</p>
+            </div>
+            <div className="text-right text-xs">
+              <p className="num text-sm font-semibold">{usd(data.primary.remaining_usd)} <span className="font-normal text-muted-foreground">left</span></p>
+              <p className="text-muted-foreground">{data.primary.allowance_usd != null ? `of ${usd(data.primary.allowance_usd)} credit · ` : ""}spent {usd(data.primary.gross_spend_usd)} this month</p>
+            </div>
+          </div>
+        )}
 
         {error ? (
           <p className="text-xs text-destructive">

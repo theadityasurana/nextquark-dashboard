@@ -119,9 +119,38 @@ export async function pickPoolKey(): Promise<string | null> {
   }
 }
 
-/** Forget the chosen key so the next run picks again (after any change to the pool). */
+/**
+ * The Vercel key (KERNEL_API_KEY) is not in the table, so its credit is read
+ * here and remembered for a couple of minutes.
+ */
+let primary: { key: string; at: number; usage: UsageResult } | null = null
+
+export async function primaryKeyUsage(key: string): Promise<UsageResult> {
+  if (primary && primary.key === key && Date.now() - primary.at < RECHECK_MS) return primary.usage
+  const usage = await checkKernelKey(key)
+  // A network blip must not demote a working key.
+  if (usage.status === "unknown" && primary && primary.key === key) return primary.usage
+  primary = { key, at: Date.now(), usage }
+  return usage
+}
+
+/**
+ * The key to run with: the Vercel key while it still has credit, then the first
+ * usable key from the Settings list. If neither has credit, the Vercel key is
+ * returned anyway so the failure names a real key instead of "not configured".
+ */
+export async function pickActiveKey(vercelKey: string | undefined): Promise<string | null> {
+  if (vercelKey) {
+    const u = await primaryKeyUsage(vercelKey)
+    if (u.status !== "exhausted" && u.status !== "invalid") return vercelKey
+  }
+  return (await pickPoolKey()) || vercelKey || null
+}
+
+/** Forget the chosen keys so the next run picks again (after any change to the list). */
 export function clearPickedKey(): void {
   picked = null
+  primary = null
 }
 
 export const maskKey = (k: string) => `${k.slice(0, 3)}••••${k.slice(-4)}`
