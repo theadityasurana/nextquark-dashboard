@@ -9,7 +9,7 @@ import { useTheme } from "@/components/theme-provider"
 import {
   LayoutDashboard, Zap, Users, Building2, Briefcase, Bot,
   ScrollText, Settings, LogOut, Menu, Search, ChevronRight, PanelLeftClose, PanelLeftOpen,
-  Mail, DollarSign, Globe, Sun, Moon, BellRing, Brain, TrendingUp, SlidersHorizontal, MessageCircle, ShieldAlert, HandCoins,
+  Mail, DollarSign, Globe, Sun, Moon, BellRing, Brain, TrendingUp, SlidersHorizontal, MessageCircle, ShieldAlert, HandCoins, Tag,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command"
@@ -42,6 +42,7 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { label: "Marketing",        href: "/marketing", icon: TrendingUp },
       { label: "Sales & Outreach", href: "/outreach",  icon: MessageCircle },
       { label: "Share & Earn",     href: "/earn",      icon: HandCoins },
+      { label: "Promo codes",      href: "/promo-codes", icon: Tag },
       { label: "Emails",           href: "/emails",        icon: Mail },
       { label: "Notifications",    href: "/notifications", icon: BellRing },
     ],

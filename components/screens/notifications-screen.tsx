@@ -192,6 +192,15 @@ function AndroidPreview({ title, body }: { title: string; body: string }) {
   )
 }
 
+const ERROR_LABELS: Record<string, string> = {
+  InvalidCredentials: "Old app version (can't be pushed to)",
+  DeviceNotRegistered: "App uninstalled",
+  MessageTooBig: "Message too big",
+  MessageRateExceeded: "Sent too fast",
+  MismatchSenderId: "Wrong app key",
+}
+const errLabel = (k: string) => ERROR_LABELS[k] ?? k
+
 export function NotificationsScreen() {
   const [tokenCount, setTokenCount] = useState<number | null>(null)
   const [recentNotifs, setRecentNotifs] = useState<RecentNotification[]>([])
@@ -777,7 +786,7 @@ export function NotificationsScreen() {
                 const accepted = st?.accepted ?? legacy?.ok ?? null
                 const failed = st ? st.failed + st.undelivered : legacy?.failed ?? null
                 const errors = st?.errors ?? legacy?.errors ?? {}
-                const errorText = Object.entries(errors).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join("\n")
+                const errorText = Object.entries(errors).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${errLabel(k)} (${k}): ${v}`).join("\n")
                 const aud = n.target_user_id ? "user" : (n.audience || "all")
                 return (
                   <div key={n.id} className="grid grid-cols-2 md:grid-cols-[2fr_0.9fr_1fr_repeat(5,0.7fr)] gap-1 md:gap-3 px-4 py-3 items-center hover:bg-accent/30 transition-colors">
@@ -805,7 +814,7 @@ export function NotificationsScreen() {
                     </span>
                     <span className="text-xs tabular-nums md:text-right" title={errorText || "No errors"}>
                       {failed != null ? <span className={failed > 0 ? "text-destructive" : "text-muted-foreground"}>{failed}</span> : "—"}
-                      {failed ? <span className="block text-[10px] text-muted-foreground truncate">{Object.entries(errors).sort((a, b) => b[1] - a[1])[0]?.[0]}</span> : null}
+                      {failed ? <span className="block text-[10px] text-muted-foreground truncate">{errLabel(Object.entries(errors).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "")}</span> : null}
                     </span>
                   </div>
                 )
