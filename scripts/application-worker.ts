@@ -15,6 +15,9 @@ import { hostname } from "node:os"
 import { LEASE_SECONDS, runClaimedApplication } from "../lib/application-runner"
 import { reconcileSubmissionsFromEmail } from "../lib/submission-email"
 import { createAdminClient } from "../lib/supabase/admin"
+import Kernel from "@onkernel/sdk"
+import { getKernelApiKey } from "../lib/kernel"
+import { fetchConcurrencyLimit } from "../lib/kernel-limits"
 
 const WORKER_ID = process.env.WORKER_ID || `${hostname()}-${process.pid}`
 const POLL_MS = 3_000
@@ -25,6 +28,33 @@ const SESSION_STAGGER_MS = 2_000
 
 const supabase = createAdminClient()
 const active = new Set<string>()
+const startedAt = new Map<string, number>()
+const STARTING_WINDOW_MS = 45_000
+let lastFullLog = 0
+
+/**
+ * How many browsers Kernel really has free. Our own lease count is not enough:
+ * a browser that has not been deleted yet, a warm pool one, or one used by anything
+ * else on the account still counts against Kernel's limit, and a new session past
+ * it is refused ("rate limit exceeded"). Runs we just claimed that have not created
+ * their browser yet are counted too. Returns null if Kernel could not be asked.
+ */
+async function kernelFreeSlots(): Promise<number | null> {
+  try {
+    const apiKey = await getKernelApiKey()
+    if (!apiKey) return null
+    const kernel = new Kernel({ apiKey, timeout: 10_000 })
+    const decision = await fetchConcurrencyLimit(kernel, null)
+    const limit = decision.orgLimit ?? decision.limit
+    let live = 0
+    for await (const _ of kernel.browsers.list({ status: "active" })) { live++; if (live >= limit) break }
+    const starting = [...startedAt.values()].filter((t) => Date.now() - t < STARTING_WINDOW_MS).length
+    return Math.max(0, limit - Math.max(live, starting))
+  } catch (err) {
+    log(`could not read Kernel's live browsers (${err instanceof Error ? err.message : String(err)}), using our own count`)
+    return null
+  }
+}
 let stopping = false
 
 function log(message: string) {
@@ -33,26 +63,38 @@ function log(message: string) {
 
 async function runOne(id: string) {
   active.add(id)
-  const startedAt = Date.now()
+  const t0 = Date.now()
+  startedAt.set(id, t0)
   log(`START ${id} (${active.size} active)`)
   try {
     const summary = await runClaimedApplication(id, WORKER_ID)
-    const seconds = Math.round((Date.now() - startedAt) / 1000)
+    const seconds = Math.round((Date.now() - t0) / 1000)
     const detail = "error" in summary && summary.error ? `: ${summary.error.slice(0, 200)}` : ""
     log(`END ${id} ${summary.outcome} in ${seconds}s${detail}`)
   } catch (err) {
     log(`CRASH ${id}: ${err instanceof Error ? err.message : String(err)}`)
   } finally {
     active.delete(id)
+    startedAt.delete(id)
   }
 }
 
 async function tick() {
   if (stopping) return
-  const { data, error } = await supabase.rpc("claim_applications", {
+  const free = await kernelFreeSlots()
+  if (free === 0) {
+    if (Date.now() - lastFullLog > 60_000) { lastFullLog = Date.now(); log("Kernel has no free browser, waiting for one to close before starting the next application") }
+    return
+  }
+  let { data, error } = await supabase.rpc("claim_applications", {
     p_worker: WORKER_ID,
     p_lease_seconds: LEASE_SECONDS,
+    ...(free === null ? {} : { p_max: free }),
   })
+  // Before migration 106 the function has no p_max: fall back to the old call.
+  if (error && free !== null && /p_max|schema cache|could not find/i.test(error.message)) {
+    ;({ data, error } = await supabase.rpc("claim_applications", { p_worker: WORKER_ID, p_lease_seconds: LEASE_SECONDS }))
+  }
   if (error) {
     log(`claim failed: ${error.message}`)
     return
