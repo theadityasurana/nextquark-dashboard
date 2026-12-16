@@ -303,23 +303,20 @@ export function JobsScreen() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
 
-      {/* ── Header ── */}
-      <div className="flex flex-col gap-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Jobs</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-1">Manage all job listings across all companies</p>
-          </div>
-          <Badge variant="secondary" className="shrink-0 mt-1">{totalJobs} total</Badge>
+      {/* ── Header: title, search and actions on one row ── */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="mr-2 min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Jobs</h1>
+          <p className="text-[12px] text-muted-foreground tabular-nums">{totalJobs.toLocaleString()} listings across all companies</p>
         </div>
-
-        {/* ── Action bar — wraps naturally on small screens ── */}
-        <div className="flex flex-wrap gap-2">
-
-          {/* Sync group */}
-          <div className="flex flex-wrap gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input placeholder="Search by title, company or ID…" className="h-8 border-border bg-card pl-9 text-[13px]" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -395,16 +392,9 @@ export function JobsScreen() {
             </Button>
           </div>
 
-          {/* Add group */}
-          <div className="flex flex-wrap gap-2 sm:ml-auto">
-            <Button
-              size="sm"
-              className="gap-1.5 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={() => setShowAddForm(true)}
-            >
-              <Plus className="h-3 w-3" /> Add Job
-            </Button>
-          </div>
+          <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setShowAddForm(true)}>
+            <Plus className="h-3.5 w-3.5" /> Add job
+          </Button>
         </div>
       </div>
 
@@ -437,15 +427,10 @@ export function JobsScreen() {
         )}
       </div>
 
-      <div className="relative w-full sm:max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input placeholder="Search by title, company or ID…" className="pl-9 bg-card border-border" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-      </div>
-
       {/* Jobs Table */}
-      <Card className="bg-card border-border">
-        <CardContent className="p-0">
-          <div className="hidden md:grid grid-cols-[80px_1fr_2fr_80px_100px_1fr_40px] gap-4 px-4 py-3 border-b border-border text-xs text-muted-foreground font-medium">
+      <Card className="overflow-hidden border-border bg-card">
+        <CardContent className="p-0 max-h-[calc(100vh-11rem)] min-h-[320px] overflow-y-auto overscroll-contain">
+          <div className="sticky top-0 z-10 hidden md:grid grid-cols-[80px_1fr_2fr_80px_100px_1fr_40px] gap-4 px-4 py-2 border-b border-border bg-card/95 text-[11px] uppercase tracking-wide text-muted-foreground font-medium backdrop-blur">
             <span>ID</span>
             <span>Company</span>
             <span>Title</span>
@@ -460,7 +445,7 @@ export function JobsScreen() {
               return (
               <div
                 key={job.id}
-                className="grid grid-cols-1 md:grid-cols-[80px_1fr_2fr_80px_100px_1fr_40px] gap-2 md:gap-4 px-4 py-3 hover:bg-accent/50 transition-colors cursor-pointer items-center"
+                className="grid grid-cols-1 md:grid-cols-[80px_1fr_2fr_80px_100px_1fr_40px] gap-2 md:gap-4 px-4 py-2 hover:bg-accent/50 transition-colors cursor-pointer items-center"
                 onClick={() => { setSelectedJob(job); setIsEditing(false) }}
               >
                 <span className="block max-w-full truncate text-xs font-mono text-muted-foreground" title={job.id}>#{job.id}</span>

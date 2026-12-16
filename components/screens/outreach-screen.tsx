@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { GroupBadge, PlatformBadge, useExperimentGroups, usePlatforms, type Group } from "@/components/iris-user-tools"
-import { BookOpen, Check, Copy, MessageCircle, RefreshCw, Sparkles, Phone, Users, Mail, Linkedin, ExternalLink, Repeat } from "lucide-react"
+import { Check, Copy, MessageCircle, RefreshCw, Sparkles, Phone, Users, Mail, Linkedin, ExternalLink, Repeat } from "lucide-react"
 import useSWR from "swr"
 import { PageHeader, StatCard, KpiGrid, Meter, Segmented, Toolbar, SearchField, EmptyState, Pagination } from "@/components/ui/dashboard"
-import { ReplyPlaybook } from "@/components/outreach-playbook"
 import { CheckoutLeads } from "@/components/checkout-leads"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -43,11 +42,10 @@ function CopyButton({ text, label, title }: { text: string; label?: string; titl
   )
 }
 
-function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, onPlaybook, busy }: {
+function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, busy }: {
   row: OutreachRow
   group?: Group
   platform?: Parameters<typeof PlatformBadge>[0]["info"]
-  onPlaybook: () => void
   onToggle: (contacted: boolean) => void
   onSave: (message: string) => void
   onRegenerate: () => void
@@ -59,7 +57,7 @@ function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, on
   const waUrl = row.phone?.countryCode ? `https://wa.me/${row.phone.waDigits}?text=${encodeURIComponent(draft)}` : null
 
   return (
-    <div className={`panel min-w-0 p-4 sm:p-5 transition-colors ${row.contacted ? "opacity-70" : ""}`}>
+    <div className={`panel min-w-0 p-3 sm:p-4 transition-colors ${row.contacted ? "opacity-70" : ""}`}>
       <div className="flex items-start gap-3">
         <Checkbox
           checked={row.contacted}
@@ -67,7 +65,7 @@ function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, on
           className="mt-1"
           aria-label={row.contacted ? "Mark as not contacted" : "Mark as contacted"}
         />
-        <div className="flex-1 min-w-0 space-y-3">
+        <div className="flex-1 min-w-0 space-y-2.5">
           {/* Who */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 break-words text-[15px] font-semibold tracking-tight">{row.name}</span>
@@ -102,7 +100,7 @@ function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, on
           )}
 
           {/* Contact channels */}
-          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3 text-sm">
+          <div className="grid gap-x-4 gap-y-1.5 rounded-lg bg-muted px-3 py-2 text-sm lg:grid-cols-3">
             <div className="flex flex-wrap items-center gap-2">
               <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               {row.phone ? (
@@ -158,17 +156,14 @@ function OutreachCard({ row, group, platform, onToggle, onSave, onRegenerate, on
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => draft !== (row.message ?? "") && onSave(draft)}
-                rows={4}
-                className="text-sm leading-relaxed resize-y"
+                rows={3}
+                className="text-[13px] leading-relaxed resize-y"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`text-[11px] tabular-nums ${words > MAX_WORDS ? "text-destructive" : "text-muted-foreground"}`}>
                   {words}/{MAX_WORDS} words
                 </span>
                 <div className="flex-1" />
-                <Button size="sm" variant="outline" className="h-6 text-[11px] gap-1" onClick={onPlaybook} title="They replied? Open the reply playbook with their name filled in">
-                  <BookOpen className="h-3 w-3" /> They replied
-                </Button>
                 <CopyButton text={draft} label="Copy message" />
                 <Button size="sm" variant="outline" className="h-6 text-[11px] gap-1" onClick={onRegenerate} disabled={busy}>
                   <Sparkles className={`h-3 w-3 ${busy ? "animate-pulse" : ""}`} /> Regenerate
@@ -211,8 +206,7 @@ export function OutreachScreen() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [drafting, setDrafting] = useState<Set<string>>(new Set())
   const [draftingAll, setDraftingAll] = useState(false)
-  const [view, setView] = useState<"contacts" | "checkout" | "playbook">("contacts")
-  const [playbookName, setPlaybookName] = useState("")
+  const [view, setView] = useState<"contacts" | "checkout">("contacts")
 
   useEffect(() => { const t = setTimeout(() => setDebouncedQuery(query.trim()), 300); return () => clearTimeout(t) }, [query])
   useEffect(() => { setPage(1) }, [days, filter, debouncedQuery])
@@ -263,53 +257,47 @@ export function OutreachScreen() {
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE))
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Sales & outreach"
-        description="Personal notes to recent signups over WhatsApp, email or LinkedIn — plus the returning users worth a direct pitch."
-        actions={
-          <>
-            <Segmented value={String(days)} onChange={(v) => setDays(Number(v))} options={RANGES.map((d) => ({ value: String(d), label: d === 0 ? "All" : `${d}d` }))} />
-            {stats.missing > 0 && (
-              <Button size="sm" className="gap-1.5" onClick={() => draft()} disabled={draftingAll}>
-                <Sparkles className={`h-3.5 w-3.5 ${draftingAll ? "animate-pulse" : ""}`} />
-                {draftingAll ? "Drafting…" : `Draft ${stats.missing} missing`}
-              </Button>
-            )}
-            <Button size="sm" variant="outline" className="gap-2" onClick={() => load()} disabled={isValidating}>
-              <RefreshCw className={`h-3.5 w-3.5 ${isValidating ? "animate-spin" : ""}`} /> Refresh
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="mr-2 min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Sales &amp; outreach</h1>
+          <p className="text-[12px] text-muted-foreground">Personal notes to recent signups, plus returning users worth a direct pitch.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "checkout", label: "Checkout" }]} />
+          {view === "contacts" && <Segmented value={String(days)} onChange={(v) => setDays(Number(v))} options={RANGES.map((d) => ({ value: String(d), label: d === 0 ? "All" : `${d}d` }))} />}
+          {view === "contacts" && stats.missing > 0 && (
+            <Button size="sm" className="h-8 gap-1.5" onClick={() => draft()} disabled={draftingAll}>
+              <Sparkles className={`h-3.5 w-3.5 ${draftingAll ? "animate-pulse" : ""}`} />
+              {draftingAll ? "Drafting…" : `Draft ${stats.missing} missing`}
             </Button>
-          </>
-        }
-      />
-
-      <div className="self-start">
-        <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "checkout", label: "Checkout" }, { value: "playbook", label: "Reply playbook" }]} />
+          )}
+          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => load()} disabled={isValidating}>
+            <RefreshCw className={`h-3.5 w-3.5 ${isValidating ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+        </div>
       </div>
 
-      {view === "playbook" ? (
-        <ReplyPlaybook key={playbookName} initialName={playbookName} />
-      ) : view === "checkout" ? (
+      {view === "checkout" ? (
         <CheckoutLeads />
       ) : (
       <>
-      {isLoading && !data ? (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => <div key={i} className="panel h-32 shimmer" />)}
+      <div className="panel">
+        <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
+          {[
+            { l: "Signups", v: stats.total, s: `${stats.applied} applied to a job` },
+            { l: "To contact", v: stats.total - stats.done, s: `${stats.withPhone} phone · ${stats.withLinkedin} LinkedIn` },
+            { l: "Contacted", v: stats.done, s: `${stats.total ? Math.round((stats.done / stats.total) * 100) : 0}% of signups in range` },
+            { l: "Returning", v: stats.returning, s: stats.returningUncontacted > 0 ? `${stats.returningUncontacted} not contacted` : "signed in again after a day+" },
+          ].map((k) => (
+            <div key={k.l} className="flex flex-col gap-0.5 px-4 py-3">
+              <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
+              <span className="num text-[22px] font-semibold leading-tight">{isLoading && !data ? "–" : k.v.toLocaleString()}</span>
+              <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
+            </div>
+          ))}
         </div>
-      ) : (
-        <KpiGrid>
-          <StatCard label="Signups" value={stats.total} icon={Users} footnote={`${stats.applied} applied to a job`} />
-          <StatCard label="To contact" value={stats.total - stats.done} icon={MessageCircle} footnote={`${stats.withPhone} phone · ${stats.withLinkedin} LinkedIn`} />
-          <StatCard label="Marked contacted" value={stats.done} icon={Check}
-            footnote={`${stats.total ? Math.round((stats.done / stats.total) * 100) : 0}% of signups in range`}>
-            <Meter value={stats.done} max={Math.max(1, stats.total)} tone="success" />
-          </StatCard>
-          <StatCard label="Returning users" value={stats.returning} icon={Repeat}
-            delta={stats.returningUncontacted > 0 ? `${stats.returningUncontacted} not contacted` : undefined} deltaTone="positive"
-            footnote="signed in again a day or more after joining" />
-        </KpiGrid>
-      )}
+      </div>
 
       <Toolbar>
         <Segmented
@@ -327,14 +315,14 @@ export function OutreachScreen() {
       </Toolbar>
 
       {filter === "international" && (
-        <p className="-mt-4 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           People outside India: a phone country code other than +91, or a profile location that names a place abroad.
           {stats.internationalUncontacted ? ` ${stats.internationalUncontacted} not contacted yet.` : ""}
         </p>
       )}
 
       {filter === "returning" && (
-        <p className="-mt-4 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Ranked by interest: applications, swipes, how long after signup they came back, and how recently they were active.
           Supabase doesn&apos;t record a sign-in count, so &quot;returning&quot; means their latest sign-in or activity was at least a day after they joined.
         </p>
@@ -354,7 +342,7 @@ export function OutreachScreen() {
             title={filter === "todo" && stats.total > 0 ? "Everyone in this range is marked contacted" : filter === "returning" ? "No returning users in this range" : filter === "international" ? "No international signups in this range" : "No signups in this range"} />
         </div>
       ) : (
-        <div className={`flex flex-col gap-3 transition-opacity ${isValidating ? "opacity-60" : ""}`}>
+        <div className={`flex max-h-[calc(100vh-17rem)] min-h-[320px] flex-col gap-2 overflow-y-auto overscroll-contain pr-1 transition-opacity ${isValidating ? "opacity-60" : ""}`}>
           {rows.map((row) => (
             <OutreachCard
               key={row.userId}
@@ -365,7 +353,6 @@ export function OutreachScreen() {
               onToggle={(contacted) => patch(row.userId, { contacted })}
               onSave={(message) => patch(row.userId, { message })}
               onRegenerate={() => draft([row.userId])}
-              onPlaybook={() => { setPlaybookName(row.firstName); setView("playbook"); window.scrollTo({ top: 0 }) }}
             />
           ))}
         </div>

@@ -10,7 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { Bell, Users, CheckCircle, Loader2, Calendar, Smartphone, ChevronDown, ChevronUp, Search, X } from "lucide-react"
 import { toast } from "sonner"
-import { PageHeader } from "@/components/ui/dashboard"
 import { istString, istTimeString } from "@/lib/ist"
 import { PricePreview } from "@/components/price-preview"
 import { fillPrices } from "@/lib/regional-prices"
@@ -370,17 +369,17 @@ export function NotificationsScreen() {
   const canSend = title.trim().length > 0 && body.trim().length > 0 && !sending
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Push notifications"
-        description="Compose and broadcast push notifications to the Iris mobile app."
-        actions={
-          <span className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-xs text-muted-foreground shadow-[var(--shadow-card)]">
-            <Users className="h-3.5 w-3.5" />
-            {tokenCount === null ? <span className="h-3 w-16 rounded bg-muted shimmer" /> : <><span className="num font-semibold text-foreground">{tokenCount.toLocaleString()}</span> registered devices</>}
-          </span>
-        }
-      />
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">App push</h1>
+          <p className="text-[12px] text-muted-foreground">Compose and broadcast notifications to the Iris mobile app. Prices like {"{{pro}}"} show rupees in India and dollars elsewhere.</p>
+        </div>
+        <span className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-xs text-muted-foreground">
+          <Users className="h-3.5 w-3.5" />
+          {tokenCount === null ? <span className="h-3 w-16 rounded bg-muted shimmer" /> : <><span className="num font-semibold text-foreground">{tokenCount.toLocaleString()}</span> registered devices</>}
+        </span>
+      </div>
 
       {/* Success Banner */}
       {successBanner && (
@@ -394,12 +393,12 @@ export function NotificationsScreen() {
       )}
 
       {/* Main two-column layout */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
         {/* LEFT — Compose */}
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-3">
           {/* Templates */}
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="gap-3 py-4">
+            <CardHeader className="px-4 pb-0">
               <button
                 className="flex items-center justify-between w-full text-left"
                 onClick={() => setTemplatesOpen((v) => !v)}
@@ -412,7 +411,7 @@ export function NotificationsScreen() {
               </button>
             </CardHeader>
             {templatesOpen && (
-              <CardContent className="space-y-5 pt-0">
+              <CardContent className="max-h-80 space-y-4 overflow-y-auto overscroll-contain px-4 pt-0">
                 {TEMPLATES.map((cat) => (
                   <div key={cat.category}>
                     <p className="eyebrow mb-2">{cat.category}</p>
@@ -435,8 +434,8 @@ export function NotificationsScreen() {
           </Card>
 
           {/* Notification Type */}
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="gap-3 py-4">
+            <CardHeader className="px-4 pb-0">
               <CardTitle className="text-sm font-semibold">Notification Type</CardTitle>
             </CardHeader>
             <CardContent>
@@ -459,8 +458,8 @@ export function NotificationsScreen() {
           </Card>
 
           {/* Compose */}
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="gap-3 py-4">
+            <CardHeader className="px-4 pb-0">
               <CardTitle className="text-sm font-semibold">Compose</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -493,8 +492,8 @@ export function NotificationsScreen() {
           </Card>
 
           {/* Target Audience */}
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="gap-3 py-4">
+            <CardHeader className="px-4 pb-0">
               <CardTitle className="text-sm font-semibold">Target Audience</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -575,9 +574,9 @@ export function NotificationsScreen() {
           </Card>
 
           {/* Deep Link + Schedule */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Card>
-              <CardHeader className="pb-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Card className="gap-3 py-4">
+              <CardHeader className="px-4 pb-0">
                 <CardTitle className="text-sm font-semibold">Deep Link</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -605,8 +604,8 @@ export function NotificationsScreen() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader className="pb-3">
+            <Card className="gap-3 py-4">
+              <CardHeader className="px-4 pb-0">
                 <CardTitle className="text-sm font-semibold">Schedule</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -648,8 +647,8 @@ export function NotificationsScreen() {
 
           {/* Debug Log */}
           {debugLog.length > 0 && (
-            <Card className="border-border">
-              <CardHeader className="pb-2">
+            <Card className="gap-3 border-border py-4">
+              <CardHeader className="px-4 pb-0">
                 <button
                   className="flex items-center justify-between w-full text-left"
                   onClick={() => setDebugOpen((v) => !v)}
@@ -693,8 +692,8 @@ export function NotificationsScreen() {
 
         {/* RIGHT — Live Preview */}
         <div className="flex flex-col gap-4">
-          <Card className="sticky top-4">
-            <CardHeader className="pb-3">
+          <Card className="sticky top-4 gap-3 py-4">
+            <CardHeader className="px-4 pb-0">
               <CardTitle className="flex items-center gap-2 text-sm font-semibold">
                 <Smartphone className="h-4 w-4 text-primary" />
                 Live Preview
@@ -740,8 +739,8 @@ export function NotificationsScreen() {
       </div>
 
       {/* Recent Notifications Table */}
-      <Card>
-        <CardHeader className="pb-3">
+      <Card className="gap-3 py-4">
+        <CardHeader className="px-4 pb-0">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm font-semibold">Recent Notifications</CardTitle>
             <Button variant="ghost" size="sm" className="text-xs h-7" onClick={fetchRecentNotifs}>
@@ -749,8 +748,8 @@ export function NotificationsScreen() {
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="p-0">
-          <div className="hidden md:grid grid-cols-[2fr_0.9fr_1fr_repeat(5,0.7fr)] gap-3 px-4 py-2.5 border-b border-border text-xs text-muted-foreground font-medium">
+        <CardContent className="max-h-[420px] overflow-y-auto overscroll-contain p-0">
+          <div className="sticky top-0 z-10 hidden bg-card/95 backdrop-blur md:grid grid-cols-[2fr_0.9fr_1fr_repeat(5,0.7fr)] gap-3 px-4 py-2.5 border-b border-border text-xs text-muted-foreground font-medium">
             <span>Title</span>
             <span>Audience</span>
             <span>Sent at</span>

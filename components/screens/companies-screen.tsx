@@ -260,38 +260,41 @@ export function CompaniesScreen() {
   const jobsTracked = stats?.jobsTracked ?? 0
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Companies"
-        description="Every employer Iris applies to, with its job portal and sync health."
-        actions={
-          <>
-            <Button size="sm" className="gap-1.5" onClick={() => setShowAddForm(true)}>
-              <Plus className="h-3.5 w-3.5" /> Add company
-            </Button>
-          </>
-        }
-      />
-
-      <KpiGrid>
-        <StatCard label="Companies" value={stats ? totalCompanies : "—"} icon={Building2} footnote="in the catalogue" />
-        <StatCard label="ATS-synced" value={atsLinked} icon={Zap}
-          footnote={`${totalCompanies ? Math.round((atsLinked / totalCompanies) * 100) : 0}% of companies auto-sync jobs`}>
-          <Meter value={atsLinked} max={Math.max(1, totalCompanies)} />
-        </StatCard>
-        <StatCard label="Jobs tracked" value={stats ? jobsTracked : "—"} icon={Briefcase} footnote="open roles across all companies" />
-        <StatCard label="Sync failures" value={syncFailures} icon={AlertTriangle}
-          delta={syncFailures === 0 ? "All clear" : "Needs attention"} deltaTone={syncFailures === 0 ? "positive" : "negative"}
-          footnote="last sync attempt failed" />
-      </KpiGrid>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="mr-2 min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Companies</h1>
+          <p className="text-[12px] text-muted-foreground">Every employer Iris applies to, with its job portal and sync health.</p>
+        </div>
+        <div className="w-full sm:w-72">
+          <SearchField value={searchQuery} onChange={(v) => { setSearchQuery(v); setCompaniesPage(1) }} placeholder="Search companies…" />
+        </div>
+        <Button size="sm" className="h-8 gap-1.5 sm:ml-auto" onClick={() => setShowAddForm(true)}>
+          <Plus className="h-3.5 w-3.5" /> Add company
+        </Button>
+      </div>
 
       <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-          <div>
-            <h3 className="text-sm font-semibold tracking-tight">All companies</h3>
-            <p className="text-xs text-muted-foreground">{totalFilteredCompanies.toLocaleString()} {searchQuery ? "matching" : "total"}</p>
-          </div>
-          <SearchField value={searchQuery} onChange={(v) => { setSearchQuery(v); setCompaniesPage(1) }} placeholder="Search companies…" />
+        <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
+          {[
+            { l: "Companies", v: stats ? totalCompanies.toLocaleString() : "—", s: "in the catalogue" },
+            { l: "ATS-synced", v: atsLinked.toLocaleString(), s: `${totalCompanies ? Math.round((atsLinked / totalCompanies) * 100) : 0}% auto-sync jobs` },
+            { l: "Jobs tracked", v: stats ? jobsTracked.toLocaleString() : "—", s: "open roles across companies" },
+            { l: "Sync failures", v: syncFailures.toLocaleString(), s: syncFailures === 0 ? "all clear" : "last sync failed", bad: syncFailures > 0 },
+          ].map((k) => (
+            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+              <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
+              <span className={`num text-[22px] font-semibold leading-tight ${k.bad ? "text-destructive" : ""}`}>{k.v}</span>
+              <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel className="flex flex-col">
+        <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-2.5">
+          <h3 className="text-[13px] font-semibold tracking-tight">All companies</h3>
+          <span className="text-[11.5px] tabular-nums text-muted-foreground">{totalFilteredCompanies.toLocaleString()} {searchQuery ? "matching" : "total"}</span>
         </div>
 
         <TableHead className="hidden md:flex" columns={[
@@ -310,14 +313,14 @@ export function CompaniesScreen() {
         ) : paginatedCompanies.length === 0 ? (
           <EmptyState icon={Building2} title="No companies found" description={searchQuery ? "Try a different search." : "Add your first company to get started."} />
         ) : (
-          <div className="divide-y divide-border">
+          <div className="max-h-[calc(100vh-19rem)] min-h-[280px] divide-y divide-border overflow-y-auto overscroll-contain">
             {paginatedCompanies.map((company) => {
               const c = company as any
               return (
                 <button
                   key={company.id}
                   onClick={() => setSelectedCompany(company)}
-                  className="group flex w-full flex-col gap-2 px-5 py-3 text-left transition-colors hover:bg-muted/40 md:flex-row md:items-center md:gap-4"
+                  className="group flex w-full flex-col gap-2 px-4 py-2 text-left transition-colors hover:bg-muted/40 md:flex-row md:items-center md:gap-4"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     {company.logoUrl ? (

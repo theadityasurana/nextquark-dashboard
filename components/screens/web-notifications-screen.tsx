@@ -74,16 +74,26 @@ export function WebNotificationsScreen() {
   const browsers = useMemo(() => Object.entries(stats?.browsers ?? {}).sort((a, b) => b[1] - a[1]), [stats?.browsers])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       {error && <p className="text-sm text-destructive">Couldn&apos;t load: {error.message}</p>}
       {data && !data.configured && <p className="text-sm text-destructive">VAPID keys are missing on the server, so sending will fail.</p>}
 
-      <KpiGrid cols={4}>
-        <StatCard label="Allowed notifications" icon={BellRing} value={isLoading ? "—" : audience} footnote="Browsers that will receive a send" />
-        <StatCard label="People" icon={Users} value={isLoading ? "—" : stats?.people ?? 0} footnote="Signed-in people behind them" />
-        <StatCard label="New this week" icon={Sparkles} value={isLoading ? "—" : stats?.newThisWeek ?? 0} footnote="Turned notifications on" />
-        <StatCard label="Turned off / expired" icon={BellOff} value={isLoading ? "—" : stats?.turnedOff ?? 0} footnote="Removed from sends" />
-      </KpiGrid>
+      <Panel>
+        <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
+          {[
+            { l: "Allowed notifications", v: audience, s: "Browsers that will receive a send" },
+            { l: "People", v: stats?.people ?? 0, s: "Signed-in people behind them" },
+            { l: "New this week", v: stats?.newThisWeek ?? 0, s: "Turned notifications on" },
+            { l: "Turned off / expired", v: stats?.turnedOff ?? 0, s: "Removed from sends" },
+          ].map((k) => (
+            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+              <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
+              <span className="num text-[22px] font-semibold leading-tight">{isLoading ? "—" : Number(k.v).toLocaleString()}</span>
+              <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
       {browsers.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {browsers.map(([b, n]) => <Badge key={b} variant="secondary" className="text-[12px]"><Globe className="mr-1 h-3 w-3" />{b} · {n}</Badge>)}
@@ -91,8 +101,8 @@ export function WebNotificationsScreen() {
       )}
 
       <Panel>
-        <PanelHeader title="New notification" description="Sent to everyone on the website who allowed notifications. They see it like an app notification; tapping opens the link." />
-        <div className="grid gap-6 px-4 pb-5 lg:grid-cols-[1fr_320px]">
+        <PanelHeader dense title="New notification" description="to everyone on the website who allowed notifications" />
+        <div className="grid gap-4 px-4 py-4 lg:grid-cols-[1fr_320px]">
           <div className="flex flex-col gap-4">
             <div>
               <p className="eyebrow mb-2">Templates</p>
@@ -158,13 +168,13 @@ export function WebNotificationsScreen() {
       </Panel>
 
       <Panel>
-        <PanelHeader title="Sent" description="Delivered = accepted by the browser's push service. Shown = the device displayed it. Clicked = they tapped it. Times in IST." />
+        <PanelHeader dense title="Sent" description="Delivered = accepted by the browser's push service. Shown = the device displayed it. Clicked = they tapped it. Times in IST." />
         {!data?.campaigns.length ? (
           <EmptyState icon={BellRing} title="Nothing sent yet" description="Pick a template above and send a test to yourself first." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[360px] overflow-auto overscroll-contain">
             <table className="w-full text-[13px]">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur">
                 <tr className="border-b border-border">
                   {["Sent", "Notification", "To", "Delivered", "Failed", "Expired", "Shown", "Clicked", "Click rate"].map((h, i) => (
                     <th key={h} className={cn("eyebrow whitespace-nowrap px-4 py-2 font-semibold", i < 2 ? "text-left" : "text-right")}>{h}</th>

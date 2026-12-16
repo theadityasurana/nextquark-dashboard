@@ -40,7 +40,7 @@ function Funnel({ steps }: { steps: { name: string; people: number; total: numbe
         const prev = i > 0 ? steps[i - 1].people : null
         const conv = prev ? Math.round((s.people / prev) * 100) : null
         return (
-          <div key={s.name} className="flex flex-col gap-2 px-5 py-5">
+          <div key={s.name} className="flex flex-col gap-1.5 px-4 py-3">
             <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">{i + 1}</span>{s.name}
             </span>
@@ -59,10 +59,10 @@ function Funnel({ steps }: { steps: { name: string; people: number; total: numbe
 
 function Breakdown({ title, rows }: { title: string; rows: { source: string; total: number; people: number }[] }) {
   return (
-    <div className="flex flex-col gap-2 px-5 py-4">
-      <span className="text-xs font-medium text-muted-foreground">{title}</span>
+    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
+      <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</span>
       {rows.length === 0 ? <span className="text-sm text-muted-foreground">Nothing yet</span> : (
-        <table className="w-full text-sm"><tbody>
+        <div className="max-h-40 overflow-y-auto overscroll-contain"><table className="w-full text-[13px]"><tbody>
           {rows.map((r) => (
             <tr key={r.source} className="border-b border-border/60 last:border-0">
               <td className="py-1.5">{label(r.source)}</td>
@@ -70,7 +70,7 @@ function Breakdown({ title, rows }: { title: string; rows: { source: string; tot
               <td className="w-16 py-1.5 text-right tabular-nums text-muted-foreground">{r.total.toLocaleString()}×</td>
             </tr>
           ))}
-        </tbody></table>
+        </tbody></table></div>
       )}
     </div>
   )
@@ -161,7 +161,7 @@ function PayoutRequests({ rows, onChanged }: { rows: PayoutRequest[]; onChanged:
                     <div className="font-medium">{r.name}</div>
                     <div className="text-xs text-muted-foreground">{[r.email, r.phone].filter(Boolean).join(" · ")}</div>
                   </td>
-                  <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(r.amounts)}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{money(r.amounts)}</td>
                   <td className="max-w-[320px] px-4 py-3 text-xs"><RequestPayTo p={r.payout} /></td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</td>
                   <td className="px-4 py-3 text-right">
@@ -211,27 +211,38 @@ export function EarnScreen() {
   }, [data, q, sort])
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Growth"
-        title="Share & Earn"
-        description="irisjobs.live/app/earn: people earn 20% of what friends who join with their link pay on the website. Tracking started 9 Dec 2026."
-        actions={<Segmented value={range} onChange={setRange} options={[{ value: "30d", label: "Last 30 days" }, { value: "all", label: "All time" }]} />}
-      />
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Share &amp; Earn</h1>
+          <p className="max-w-2xl text-[12px] text-muted-foreground">People earn 20% of what friends who join with their link pay on the website. Tracking started 9 Dec 2026.</p>
+        </div>
+        <Segmented value={range} onChange={setRange} options={[{ value: "30d", label: "30 days" }, { value: "all", label: "All time" }]} />
+      </div>
       {(error || data?.error) && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">Couldn&apos;t load: {data?.error || error?.message}</div>}
 
       <PayoutRequests rows={data?.payoutRequests ?? []} onChanged={() => void refresh()} />
 
-      <KpiGrid cols={5}>
-        <StatCard label="Opened Earn" value={isLoading ? "…" : get("earn_view").people.toLocaleString()} icon={HandCoins} footnote={`${get("earn_nav_click").people.toLocaleString()} clicked the sidebar/menu entry`} />
-        <StatCard label="Shared" value={isLoading ? "…" : get("earn_share").people.toLocaleString()} icon={Send} footnote={`${get("earn_share").total.toLocaleString()} shares in all`} />
-        <StatCard label="Link clicks" value={isLoading ? "…" : (get("ref_link_click").total + get("sheet_link_click").total).toLocaleString()} icon={MousePointerClick} footnote={`${get("ref_link_click").total} invite · ${get("sheet_link_click").total} sheet`} />
-        <StatCard label="Joined via sharers" value={isLoading ? "…" : (data?.totals.joined ?? 0).toLocaleString()} icon={UserPlus} footnote={`${data?.totals.paid ?? 0} paid · ${money(data?.totals.revenue ?? {})}`} />
-        <StatCard label="Owed to sharers (20%)" value={isLoading ? "…" : money(data?.totals.owed ?? {})} icon={Wallet} footnote="All-time, website payments" />
-      </KpiGrid>
+      <Panel>
+        <div className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
+          {[
+            { l: "Opened Earn", v: get("earn_view").people.toLocaleString(), s: `${get("earn_nav_click").people.toLocaleString()} clicked the entry` },
+            { l: "Shared", v: get("earn_share").people.toLocaleString(), s: `${get("earn_share").total.toLocaleString()} shares in all` },
+            { l: "Link clicks", v: (get("ref_link_click").total + get("sheet_link_click").total).toLocaleString(), s: `${get("ref_link_click").total} invite · ${get("sheet_link_click").total} sheet` },
+            { l: "Joined via sharers", v: (data?.totals.joined ?? 0).toLocaleString(), s: `${data?.totals.paid ?? 0} paid · ${money(data?.totals.revenue ?? {})}` },
+            { l: "Owed (20%)", v: money(data?.totals.owed ?? {}), s: "All-time, website payments" },
+          ].map((k) => (
+            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+              <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
+              <span className="num truncate text-[20px] font-semibold leading-tight">{isLoading ? "…" : k.v}</span>
+              <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
 
       <Panel>
-        <PanelHeader title="Funnel" description="People (one browser or account = one person) in the selected range" />
+        <PanelHeader dense title="Funnel" description="people in the selected range" />
         <Funnel steps={[
           { name: "Clicked the Earn entry", ...get("earn_nav_click"), note: "Sidebar card, phone top bar chip, More menu" },
           { name: "Opened the Earn page", ...get("earn_view"), note: "Any way in, including direct links" },
@@ -252,8 +263,8 @@ export function EarnScreen() {
       </Panel>
 
       <Panel>
-        <PanelHeader title="By day" />
-        <div className="h-64 px-2 pb-4">
+        <PanelHeader dense title="By day" />
+        <div className="h-48 px-2 pb-3 pt-3">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data?.daily ?? []}>
               <CartesianGrid vertical={false} stroke={gridStroke} />
@@ -272,6 +283,7 @@ export function EarnScreen() {
 
       <Panel>
         <PanelHeader
+          dense
           title="Sharers"
           description="Everyone who answered the Earn questions or shared. Clicks, joins and payments are all-time."
           actions={<div className="flex flex-wrap items-center gap-2">
@@ -280,9 +292,9 @@ export function EarnScreen() {
           </div>}
         />
         {sharers.length === 0 ? <EmptyState icon={HandCoins} title={isLoading ? "Loading…" : "No sharers yet"} /> : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[calc(100vh-12rem)] min-h-[260px] overflow-auto overscroll-contain">
             <table className="w-full text-sm">
-              <thead className="border-b border-border text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 z-10 border-b border-border bg-card/95 text-left text-[11px] uppercase tracking-wide text-muted-foreground backdrop-blur">
                 <tr>
                   <th className="px-4 py-2 font-medium">Person</th>
                   <th className="px-4 py-2 font-medium">Who</th>
@@ -297,21 +309,21 @@ export function EarnScreen() {
               <tbody>
                 {sharers.map((s) => (
                   <tr key={s.userId} className="border-b border-border/60 align-top last:border-0">
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2">
                       <div className="font-medium">{s.name}</div>
                       <div className="text-xs text-muted-foreground">{[s.email, s.phone].filter(Boolean).join(" · ")}</div>
                       {s.code && <div className="font-mono text-xs text-muted-foreground">{s.code}</div>}
                     </td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-2 text-xs">
                       {s.segment ? label(s.segment) : "—"}
                       {s.college && <div className="text-muted-foreground">{s.college}{s.gradYear ? ` · ${s.gradYear}` : ""}</div>}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums" title={Object.entries(s.sharesBy).map(([k, v]) => `${label(k)}: ${v}`).join("\n")}>{s.shares}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{s.clicks}<div className="text-[11px] text-muted-foreground">{s.clickPeople} people</div></td>
-                    <td className="px-3 py-3 text-right tabular-nums">{s.joined}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{s.paid}<div className="text-[11px] text-muted-foreground">{money(s.revenue)}</div></td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(s.owed)}</td>
-                    <td className="max-w-[280px] px-4 py-3 text-xs"><PayoutCell p={s.payout} /></td>
+                    <td className="px-3 py-2 text-right tabular-nums" title={Object.entries(s.sharesBy).map(([k, v]) => `${label(k)}: ${v}`).join("\n")}>{s.shares}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{s.clicks}<div className="text-[11px] text-muted-foreground">{s.clickPeople} people</div></td>
+                    <td className="px-3 py-2 text-right tabular-nums">{s.joined}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{s.paid}<div className="text-[11px] text-muted-foreground">{money(s.revenue)}</div></td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{money(s.owed)}</td>
+                    <td className="max-w-[280px] px-4 py-2 text-xs"><PayoutCell p={s.payout} /></td>
                   </tr>
                 ))}
               </tbody>

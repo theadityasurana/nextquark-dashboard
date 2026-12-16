@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Mail, Save, RefreshCw, Send, Info } from "lucide-react"
+import { Mail, Save, RefreshCw, Send, Info, Search } from "lucide-react"
 import { toast } from "sonner"
 import { PageHeader, underlineTabsList, underlineTabsTrigger } from "@/components/ui/dashboard"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
@@ -193,6 +193,7 @@ interface MilestoneUser {
 export function EmailsScreen() {
   const [templates, setTemplates] = useState<EmailTemplate[]>([])
   const [inboundLogs, setInboundLogs] = useState<InboundLog[]>([])
+  const [emailQuery, setEmailQuery] = useState('')
   const [selectedTemplate, setSelectedTemplate] = useState<EmailTemplate | null>(null)
   const [loading, setLoading] = useState(false)
   const [testEmail, setTestEmail] = useState('')
@@ -362,64 +363,57 @@ export function EmailsScreen() {
     setLoading(false)
   }
 
+  const q = emailQuery.trim().toLowerCase()
+  const shownLogs = q
+    ? inboundLogs.filter((l) => [l.from_email, l.proxy_address, l.subject].some((v) => (v ?? "").toLowerCase().includes(q)))
+    : inboundLogs
+
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Email"
-        description="Emails sent to users and replies received."
-      />
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="mr-2 min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Emails</h1>
+          <p className="text-[12px] text-muted-foreground">
+            Inbound mail received at proxy addresses (mostly OTP and verification codes) · {inboundLogs.length.toLocaleString()} loaded
+          </p>
+        </div>
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={emailQuery} onChange={(e) => setEmailQuery(e.target.value)} placeholder="Search sender, proxy address or subject…" className="h-8 bg-card pl-9 text-[13px]" />
+        </div>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 sm:ml-auto" onClick={fetchInboundLogs}>
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </Button>
+      </div>
 
-      <Tabs id="email-manager-tabs" defaultValue="inbound-logs" className="gap-6">
-        <TabsList className={underlineTabsList}>
-          <TabsTrigger value="inbound-logs" className={underlineTabsTrigger}>Inbound</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="inbound-logs">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <CardTitle className="text-sm font-medium">Inbound Logs <InfoTip text="Emails received via Resend inbound routing to @nextquark.in proxy addresses. These are typically OTP/verification emails from ATS portals during auto-apply runs." /></CardTitle>
-                  <CardDescription>Emails received at proxy addresses</CardDescription>
-                </div>
-                <Button variant="outline" size="sm" onClick={fetchInboundLogs}>
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                  Refresh
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto"><Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>From</TableHead>
-                    <TableHead>To (Proxy)</TableHead>
-                    <TableHead>Subject</TableHead>
-                    <TableHead>Received At</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {inboundLogs.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-muted-foreground text-sm py-8">No inbound emails yet</TableCell>
-                    </TableRow>
-                  ) : inboundLogs.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell className="font-mono text-xs">{log.from_email}</TableCell>
-                      <TableCell className="font-mono text-xs">{log.proxy_address}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground max-w-[240px] truncate">{log.subject || '—'}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {istString(log.created_at)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table></div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-      </Tabs>
+      <Card className="overflow-hidden">
+        <CardContent className="max-h-[calc(100vh-10rem)] min-h-[320px] overflow-auto overscroll-contain p-0">
+          <Table>
+            <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur">
+              <TableRow>
+                <TableHead className="h-9 text-[11px] uppercase tracking-wide">From</TableHead>
+                <TableHead className="h-9 text-[11px] uppercase tracking-wide">To (proxy)</TableHead>
+                <TableHead className="h-9 text-[11px] uppercase tracking-wide">Subject</TableHead>
+                <TableHead className="h-9 text-[11px] uppercase tracking-wide">Received (IST)</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shownLogs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">{q ? "No emails match your search" : "No inbound emails yet"}</TableCell>
+                </TableRow>
+              ) : shownLogs.map((log) => (
+                <TableRow key={log.id}>
+                  <TableCell className="py-2 font-mono text-xs">{log.from_email}</TableCell>
+                  <TableCell className="py-2 font-mono text-xs">{log.proxy_address}</TableCell>
+                  <TableCell className="max-w-[320px] truncate py-2 text-xs text-muted-foreground">{log.subject || "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap py-2 text-xs text-muted-foreground">{istString(log.created_at)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   )
 }
