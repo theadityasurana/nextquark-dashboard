@@ -1,5 +1,6 @@
 import { cachedRoute } from '@/lib/server-cache'
 import { getKernelApiKey } from '@/lib/kernel'
+import { maskKey } from '@/lib/kernel-keys'
 
 /**
  * GET /api/kernel-credits
@@ -9,7 +10,8 @@ import { getKernelApiKey } from '@/lib/kernel'
  * Kernel itself caches for up to 5 minutes, so we cache for the same time.
  *
  * Kernel documents this endpoint but the installed SDK has no wrapper for it,
- * hence the plain fetch. A project-scoped key gets 403 here (org-wide usage is
+ * hence the plain fetch. It reads the key currently in use, which is the first
+ * usable one in the Settings key pool. A project-scoped key gets 403 here (org-wide usage is
  * off limits to it); that comes back as `available: false` rather than an error
  * so the tile can say so instead of looking broken.
  */
@@ -32,6 +34,7 @@ export async function GET(request: Request) {
     const usd = (v: unknown) => (v == null ? null : Number(v))
     return Response.json({
       available: true,
+      keyHint: maskKey(apiKey),
       remainingUsd: usd(u.credits?.remaining_usd),
       allowanceUsd: usd(u.credits?.allowance_usd),
       usedUsd: usd(u.credits?.used_usd),

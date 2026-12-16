@@ -29,6 +29,13 @@ const RETRY_BACKOFF_SECONDS = 120
 const INFRA_BACKOFF_SECONDS = 300
 
 export function decideRunAction(result: RunResultLike, attempt: number, maxAttempts: number): RunAction {
+  const action = decide(result, attempt, maxAttempts)
+  // One attempt allowed means retries are off: whatever the reason (infrastructure
+  // hiccup, bot check), a failed run ends in Failed instead of going back to Pending.
+  return action.kind === "retry" && maxAttempts <= 1 ? { kind: "failed" } : action
+}
+
+function decide(result: RunResultLike, attempt: number, maxAttempts: number): RunAction {
   if (result.success) return { kind: "completed" }
 
   const cls = result.failure?.failureClass

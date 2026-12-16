@@ -123,3 +123,15 @@ describe("greenhousePosting", () => {
     expect(greenhousePosting("https://stripe.com/jobs/search?gh_jid=1")).toBeNull()
   })
 })
+
+describe("decideRunAction with retries off (one attempt allowed)", () => {
+  it("fails instead of re-queuing an infrastructure error", () => {
+    expect(decideRunAction({ success: false, error: "Kernel rate limit exceeded. Retry-After: unknown" }, 1, 1)).toEqual({ kind: "failed" })
+  })
+  it("fails instead of re-queuing an anti-bot block", () => {
+    expect(decideRunAction({ success: false, error: "blocked", failure: { failureClass: "anti_bot", rootCause: "x" } }, 1, 1)).toEqual({ kind: "failed" })
+  })
+  it("still retries an infrastructure error when retries are on", () => {
+    expect(decideRunAction({ success: false, error: "Kernel rate limit exceeded" }, 1, 3).kind).toBe("retry")
+  })
+})

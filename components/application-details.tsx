@@ -36,6 +36,8 @@ interface ApplicationDetailsProps {
   recordingUrl?: string | null
   /** False when all 3 concurrent slots are taken — disables Start with a clear reason */
   canStart?: boolean
+  /** e.g. "5/5" — shown when Start is locked because every slot is busy. */
+  slotsLabel?: string
   onStatusChange?: (id: string, status: LiveApplicationQueue['status']) => void
   onLearningChange?: (id: string, learning: boolean) => void
 }
@@ -47,6 +49,7 @@ export function ApplicationDetails({
   isStreaming = false,
   recordingUrl = null,
   canStart = true,
+  slotsLabel,
   onStatusChange,
   onLearningChange,
 }: ApplicationDetailsProps) {
@@ -143,7 +146,7 @@ export function ApplicationDetails({
 
 
   return (
-    <div className="flex flex-col">
+    <div className="flex min-w-0 w-full max-w-full flex-col">
       {/* Header */}
       <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 border-b border-border">
         <div className="flex flex-col gap-2 mb-3">
@@ -189,9 +192,9 @@ export function ApplicationDetails({
             className="text-xs gap-1.5"
             onClick={onStartApplication}
             disabled={isStreaming || !canStart}
-            title={!canStart ? 'All 3 browser slots are in use. Wait for one to finish.' : undefined}
+            title={!canStart ? 'Every browser slot is in use. Wait for one to finish.' : undefined}
           >
-            {isStreaming ? 'Running…' : !canStart ? 'Slots full (3/3)' : 'Start Application'}
+            {isStreaming ? 'Running…' : !canStart ? (slotsLabel ? `Slots full (${slotsLabel})` : 'Slots full') : 'Start Application'}
           </Button>
           <Button size="sm" variant="outline" className="text-xs gap-1.5" onClick={openLiveView}>
             <MonitorPlay className="h-3 w-3" /> Open live view
@@ -376,14 +379,14 @@ export function ApplicationDetails({
                 <Terminal className="h-3 w-3" /> Application Logs
               </h4>
               {/* Taller than the old inline box — this tab is now the only thing on screen. */}
-              <div className="space-y-2 max-h-[32rem] overflow-y-auto">
+              <div className="space-y-2 max-h-[32rem] overflow-y-auto overflow-x-hidden">
                 {uniqueLogs.map((log) => (
-                  <div key={log.id} className="flex items-start gap-2 text-xs font-mono">
+                  <div key={log.id} className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 text-xs font-mono">
                     <span className="text-muted-foreground shrink-0">{log.timestamp}</span>
                     <Badge variant={log.level === "error" ? "destructive" : log.level === "warn" ? "secondary" : "outline"} className="text-[9px] h-4 shrink-0">
                       {log.level}
                     </Badge>
-                    <span className="text-muted-foreground break-words">{log.message}</span>
+                    <span className="min-w-0 basis-full sm:basis-0 sm:flex-1 text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{log.message}</span>
                   </div>
                 ))}
               </div>

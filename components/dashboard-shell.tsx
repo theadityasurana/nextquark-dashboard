@@ -64,62 +64,6 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || (href !== "/" && pathname.startsWith(href + "/"))
 }
 
-function ProviderToggle({ collapsed }: { collapsed: boolean }) {
-  const [provider, setProvider] = useState<string>("browser_use")
-  const [switching, setSwitching] = useState(false)
-
-  useEffect(() => {
-    fetch("/api/settings")
-      .then(r => r.json())
-      .then(data => { if (data.automationProvider) setProvider(data.automationProvider) })
-      .catch(() => {})
-  }, [])
-
-  const handleToggle = async () => {
-    const order = ["browser_use", "browserbase", "kernel"]
-    const next = order[(order.indexOf(provider) + 1) % order.length]
-    setSwitching(true)
-    try {
-      await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ automationProvider: next }),
-      })
-      setProvider(next)
-    } catch {} finally {
-      setSwitching(false)
-    }
-  }
-
-  const label = provider === "browser_use" ? "Browser Use" : provider === "browserbase" ? "Browserbase" : "Kernel"
-  const pill = "text-[13px] text-muted-foreground tabular-nums"
-
-  if (collapsed) {
-    return (
-      <button
-        onClick={handleToggle}
-        disabled={switching}
-        title={`Provider: ${label} (click to switch)`}
-        className="flex items-center justify-center w-full h-9 rounded-[10px] text-primary hover:bg-sidebar-accent transition-colors"
-      >
-        <Globe className="h-4 w-4" />
-      </button>
-    )
-  }
-
-  return (
-    <button
-      onClick={handleToggle}
-      disabled={switching}
-      className="flex items-center gap-3 w-full rounded-[10px] px-2.5 h-9 text-[15px] md:text-[14px] text-sidebar-foreground hover:bg-sidebar-accent transition-colors"
-    >
-      <Globe className="h-[18px] w-[18px] shrink-0 text-primary" />
-      <span className="flex-1 text-left truncate">{label}</span>
-      <span className={pill}>{switching ? "Switching…" : "Provider"}</span>
-    </button>
-  )
-}
-
 function ThemeToggle({ collapsed }: { collapsed: boolean }) {
   const { theme, toggle } = useTheme()
   const isDark = theme === "dark"
@@ -244,7 +188,6 @@ function SidebarContent({ collapsed, onToggle, onSearch, onNavigate }: { collaps
       </div>
 
       <div className="p-3 flex flex-col gap-0.5 shrink-0 safe-bottom">
-        <ProviderToggle collapsed={collapsed} />
         <ThemeToggle collapsed={collapsed} />
         <NavLink item={{ label: "Settings", href: "/settings", icon: Settings }} collapsed={collapsed} active={isActivePath(pathname, "/settings")} onNavigate={onNavigate} />
         <div className={cn("mt-2 flex items-center gap-3 rounded-[var(--radius)] bg-card p-2.5", collapsed && "justify-center bg-transparent p-0")}>

@@ -1,8 +1,9 @@
 import { createAdminClient } from "./supabase/admin"
+import { pickPoolKey, clearPickedKey } from "./kernel-keys"
 import axios from "axios"
 import Kernel, { ConflictError, RateLimitError, APIError } from "@onkernel/sdk"
 import { detectPortal, resolveApplyUrl } from "./portal-detector"
-import type { AutomationResponse, StreamCallback } from "./browser-use"
+import type { AutomationResponse, StreamCallback } from "./automation-types"
 import { fetchOtpViaApi } from "./otp-fetcher"
 import { RunTracker, type RunTimeline } from "./run-timeline"
 import { extractConfirmationId, looksLikeId } from "./confirmation-id"
@@ -164,7 +165,8 @@ async function getKeys(): Promise<{ apiKey: string; geminiKey: string; openAiKey
   }
   try {
     const { data } = await supabase.from("settings").select("kernelApiKey, geminiApiKey, openAiApiKey, openRouterApiKey, groqApiKey, captchaSolverApiKey").single()
-    cachedKernelApiKey = process.env.KERNEL_API_KEY || data?.kernelApiKey || ""
+    // The Settings pool wins; the env var and the single settings key are the fallback.
+    cachedKernelApiKey = (await pickPoolKey()) || process.env.KERNEL_API_KEY || data?.kernelApiKey || ""
     cachedGeminiApiKey = process.env.GEMINI_API_KEY || data?.geminiApiKey || ""
     cachedOpenAiApiKey = process.env.OPENAI_API_KEY || data?.openAiApiKey || ""
     cachedOpenRouterApiKey = process.env.OPENROUTER_API_KEY || data?.openRouterApiKey || ""
@@ -186,11 +188,16 @@ async function getKeys(): Promise<{ apiKey: string; geminiKey: string; openAiKey
  * dispatch gate reads the plan's concurrency limit with it.
  */
 export async function getKernelApiKey(): Promise<string> {
+  // Ask the pool each time (it keeps its own short cache) so a rotation shows up
+  // here without waiting for the next run to clear the cached key.
+  const pooled = await pickPoolKey()
+  if (pooled) return pooled
   const { apiKey } = await getKeys()
   return apiKey
 }
 
 export function clearCachedKernelKey() {
+  clearPickedKey()
   // The dispatch gate and the concurrency limit were both derived from this
   // key, so a new key must not keep running against the old plan's limits.
   clearDispatchGate()

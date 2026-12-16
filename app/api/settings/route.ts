@@ -1,8 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { clearCachedBrowserUseKey } from "@/lib/browser-use"
-import { clearCachedBrowserbaseKeys } from "@/lib/browserbase"
 import { clearCachedKernelKey } from "@/lib/kernel"
-import { clearCachedProvider } from "@/lib/automation-provider"
 
 const supabase = createAdminClient()
 
@@ -44,17 +41,13 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json()
-    const { browserUseApiKey, browserbaseApiKey, browserbaseProjectId, geminiApiKey, kernelApiKey, openAiApiKey, captchaSolverApiKey, automationProvider, ui_preferences } = body
+    const { geminiApiKey, kernelApiKey, openAiApiKey, captchaSolverApiKey, ui_preferences } = body
 
     const updateData: Record<string, any> = { id: 1 }
-    if (isNewValue(browserUseApiKey)) updateData.browserUseApiKey = browserUseApiKey
-    if (isNewValue(browserbaseApiKey)) updateData.browserbaseApiKey = browserbaseApiKey
-    if (browserbaseProjectId !== undefined) updateData.browserbaseProjectId = browserbaseProjectId
     if (isNewValue(geminiApiKey)) updateData.geminiApiKey = geminiApiKey
     if (isNewValue(kernelApiKey)) updateData.kernelApiKey = kernelApiKey
     if (isNewValue(openAiApiKey)) updateData.openAiApiKey = openAiApiKey
     if (isNewValue(captchaSolverApiKey)) updateData.captchaSolverApiKey = captchaSolverApiKey
-    if (automationProvider !== undefined) updateData.automationProvider = automationProvider
     if (ui_preferences !== undefined) updateData.ui_preferences = ui_preferences
 
     const { data, error } = await supabase
@@ -66,10 +59,7 @@ export async function POST(request: Request) {
     if (error) throw error
 
     // Clear all caches so next run picks up new values
-    clearCachedBrowserUseKey()
-    clearCachedBrowserbaseKeys()
     clearCachedKernelKey()
-    clearCachedProvider()
 
     return Response.json({
       success: true,

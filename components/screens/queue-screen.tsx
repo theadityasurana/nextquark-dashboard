@@ -95,21 +95,47 @@ interface KernelCredits {
 const usd = (v: number | null | undefined) =>
   v == null ? "—" : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-/** Kernel credit left on the org behind the configured API key (Kernel caches it for 5 min). */
+/** Kernel credit left on the key in use (Kernel caches it for 5 min). Sits at the top so a dry key is the first thing seen. */
 function KernelCreditsStat() {
-  const { data, error } = useSWR<KernelCredits>("/api/kernel-credits", queueFetcher, { refreshInterval: 5 * 60_000, revalidateOnFocus: false })
-  if (error) return <MiniStat label="Kernel credits left" value="—" hint="Couldn't reach Kernel" />
-  if (!data) return <MiniStat label="Kernel credits left" value="…" />
-  if (!data.available) return <MiniStat label="Kernel credits left" value="—" hint={data.reason} />
-  const low = data.remainingUsd != null && data.allowanceUsd ? data.remainingUsd / data.allowanceUsd < 0.1 : false
+  const { data, error } = useSWR<KernelCredits & { keyHint?: string }>("/api/kernel-credits", queueFetcher, { refreshInterval: 5 * 60_000, revalidateOnFocus: false })
+  const out = data?.available && data.remainingUsd != null && data.remainingUsd <= 0
+  const low = data?.available && data.remainingUsd != null && data.allowanceUsd ? data.remainingUsd / data.allowanceUsd < 0.1 : false
+  const body = error ? "Couldn't reach Kernel"
+    : !data ? "Loading…"
+    : !data.available ? (data.reason ?? "Unavailable")
+    : null
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-      <MiniStat
-        label="Kernel credits left"
-        value={<span className={low ? "text-destructive" : undefined}>{usd(data.remainingUsd)}</span>}
-        hint={data.allowanceUsd != null ? `of ${usd(data.allowanceUsd)} credit` : undefined}
-      />
-      <MiniStat label="Kernel spend this month" value={usd(data.grossSpendUsd)} hint={data.netSpendUsd != null ? `${usd(data.netSpendUsd)} after credits` : undefined} />
+    <div className={`panel flex flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3.5 ${out ? "ring-2 ring-destructive" : ""}`}>
+      <div className="flex flex-col gap-1">
+        <span className="text-[13px] font-semibold text-muted-foreground">Kernel credits left</span>
+        {body ? (
+          <span className="text-sm text-muted-foreground">{body}</span>
+        ) : (
+          <span className={`num text-[26px] font-bold leading-none tracking-[-0.03em] ${out || low ? "text-destructive" : "text-foreground"}`}>
+            {usd(data!.remainingUsd)}
+            {data!.allowanceUsd != null && <span className="ml-2 text-xs font-normal tracking-normal text-muted-foreground">of {usd(data!.allowanceUsd)}</span>}
+          </span>
+        )}
+      </div>
+      {data?.available && (
+        <>
+          <div className="flex flex-col gap-1">
+            <span className="text-[13px] font-semibold text-muted-foreground">Spent this month</span>
+            <span className="num text-lg font-semibold leading-none">{usd(data.grossSpendUsd)}</span>
+          </div>
+          {data.keyHint && (
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-semibold text-muted-foreground">Key in use</span>
+              <span className="font-mono text-sm leading-none">{data.keyHint}</span>
+            </div>
+          )}
+        </>
+      )}
+      {(out || low) && (
+        <a href="/settings" className="ml-auto text-xs font-medium text-destructive hover:underline">
+          {out ? "Out of credit — runs fall through to the next key. Add one in Settings →" : "Running low — add another key in Settings →"}
+        </a>
+      )}
     </div>
   )
 }
@@ -456,6 +482,8 @@ export function QueueScreen() {
         }
       />
 
+      <KernelCreditsStat />
+
       {/* Status counters double as filters */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {statFilters.map(s => (
@@ -463,34 +491,61 @@ export function QueueScreen() {
         ))}
       </div>
 
-      <KernelCreditsStat />
-
       {/* Dispatch controls */}
-      <Panel>
-        <PanelHeader
-          title="Dispatch"
-          description="How the background worker picks up pending applications"
-          actions={
-            (autoStart || premiumOnly) ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
-                {autoStart && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
-                {autoStart && premiumOnly ? "Auto · premium only" : autoStart ? (autoStartAts === null ? "Auto-starting all" : `Auto · ${autoStartAts.length} ATS`) : "Premium filter on"}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">Manual</span>
-            )
-          }
-        />
-        <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
-          <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[13px] font-medium"><Play className="h-3.5 w-3.5 text-muted-foreground" />Auto start <InfoTip text="When ON, the server-side worker starts every eligible pending application within seconds, up to the concurrency limit. The dashboard does not need to be open." /></p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {autoStart ? (waitingForSlot > 0 ? `${waitingForSlot} waiting for a free slot` : "Worker starts new applications automatically") : "Applications wait until started manually"}
-              </p>
-              {/* Not a click on the label: choosing ATSs must not flip the switch. */}
-              <div className="mt-2" onClick={(e) => e.preventDefault()}>
-                <Popover>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+          <div>
+            <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Dispatch</h2>
+            <p className="text-[13px] text-muted-foreground">How the background worker picks up pending applications</p>
+          </div>
+          {(autoStart || premiumOnly) ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
+              {autoStart && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
+              {autoStart && premiumOnly ? "Auto · premium only" : autoStart ? (autoStartAts === null ? "Auto-starting all" : `Auto · ${autoStartAts.length} ATS`) : "Premium filter on"}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">Manual</span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          {/* Capacity */}
+          <Panel className="flex flex-col gap-4 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">Capacity <InfoTip text="The maximum number of applications running at once, across the worker and manual starts. Kernel's own plan limit still applies on top of this." /></p>
+                <p className="num mt-1 text-[30px] font-bold leading-none tracking-[-0.03em]">
+                  {liveCount}<span className="text-lg font-semibold text-muted-foreground"> / {maxConcurrent}</span>
+                </p>
+                <p className={`mt-1.5 text-xs ${liveCount >= maxConcurrent ? "font-medium text-warning" : "text-muted-foreground"}`}>
+                  {liveCount >= maxConcurrent ? "Every slot is busy — Start is locked until one frees up" : `${maxConcurrent - liveCount} ${maxConcurrent - liveCount === 1 ? "slot" : "slots"} free`}
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="icon" className="h-8 w-8" disabled={maxConcurrent <= 1} onClick={() => setPrefs({ maxConcurrent: Math.max(1, maxConcurrent - 1) })} aria-label="Fewer slots">−</Button>
+                <Button variant="outline" size="icon" className="h-8 w-8" disabled={maxConcurrent >= 50} onClick={() => setPrefs({ maxConcurrent: Math.min(50, maxConcurrent + 1) })} aria-label="More slots">+</Button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5" aria-label={`${liveCount} of ${maxConcurrent} slots in use`}>
+              {Array.from({ length: maxConcurrent }).map((_, i) => (
+                <span key={i} className={`h-2.5 w-7 rounded-full transition-colors ${i < liveCount ? "bg-chart-2" : "bg-muted"}`} />
+              ))}
+            </div>
+          </Panel>
+
+          {/* Automation */}
+          <Panel className="flex flex-col divide-y divide-border">
+            <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
+              <div className="flex min-w-0 gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success"><Play className="h-4 w-4" /></span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[13px] font-medium">Auto start <InfoTip text="When ON, the server-side worker starts every eligible pending application within seconds, up to the concurrency limit. The dashboard does not need to be open." /></p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {autoStart ? (waitingForSlot > 0 ? `${waitingForSlot} waiting for a free slot` : "Worker starts new applications automatically") : "Applications wait until started manually"}
+                  </p>
+                  {/* Not a click on the label: choosing ATSs must not flip the switch. */}
+                  <div className="mt-2" onClick={(e) => e.preventDefault()}>
+                    <Popover>
                   <PopoverTrigger asChild>
                     <Button variant="outline" size="sm" className="h-7 max-w-full gap-1 px-2 text-[11px] font-normal" title="Which ATSs auto start; the rest wait for a manual Start">
                       <span className="text-muted-foreground">ATS:</span>
@@ -528,64 +583,67 @@ export function QueueScreen() {
                     </div>
                   </PopoverContent>
                 </Popover>
+                  </div>
+                </div>
               </div>
-            </div>
-            <Switch checked={autoStart} onCheckedChange={setAutoStart} className="data-[state=checked]:bg-success" />
-          </label>
-          <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[13px] font-medium"><Crown className="h-3.5 w-3.5 text-warning" />Premium only <InfoTip text="When ON, Auto Start and Start All only process premium-flagged applications. Non-premium apps stay in the queue untouched." /></p>
-              <p className="mt-1 text-xs text-muted-foreground">{premiumOnly ? "Only premium users are dispatched" : "All users are dispatched"}</p>
-            </div>
-            <Switch checked={premiumOnly} onCheckedChange={setPremiumOnly} className="data-[state=checked]:bg-warning" />
-          </label>
-          <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[13px] font-medium"><Timer className="h-3.5 w-3.5 text-muted-foreground" />Auto-complete free <InfoTip text="When ON, a free user's application is marked Completed the moment it is added (database trigger), with a once-a-minute sweep for anything left Pending. Nothing is submitted for it." /></p>
-              <p className="mt-1 text-xs text-muted-foreground">{autoCompleteFree ? "Free apps complete instantly" : "Free apps are processed normally"}</p>
-            </div>
-            <Switch checked={autoCompleteFree} onCheckedChange={setAutoCompleteFree} className="data-[state=checked]:bg-success" />
-          </label>
-          <div className="flex flex-col gap-3 px-5 py-4">
-            <div className="flex items-center justify-between">
-              <p className="flex items-center gap-1.5 text-[13px] font-medium">Concurrency <InfoTip text="The maximum number of applications running at once, across the worker and manual starts." /></p>
-              <span className="num rounded-md bg-muted px-2 py-0.5 text-xs font-semibold">{maxConcurrent}</span>
-            </div>
-            <input
-              type="range" min={1} max={50} value={maxConcurrent}
-              onChange={(e) => setPrefs({ maxConcurrent: Number(e.target.value) })}
-              className="w-full cursor-pointer accent-primary"
-            />
-            <p className="text-xs text-muted-foreground">{n('processing')} of {maxConcurrent} slots in use</p>
-          </div>
-          <div className="flex flex-col gap-3 px-5 py-4">
+              <Switch checked={autoStart} onCheckedChange={setAutoStart} className="data-[state=checked]:bg-success" />
+            </label>
+            <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
+              <div className="flex min-w-0 gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning"><Crown className="h-4 w-4" /></span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[13px] font-medium">Premium only <InfoTip text="When ON, Auto Start and Start All only process premium-flagged applications. Non-premium apps stay in the queue untouched." /></p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{premiumOnly ? "Only premium users are dispatched" : "All users are dispatched"}</p>
+                </div>
+              </div>
+              <Switch checked={premiumOnly} onCheckedChange={setPremiumOnly} className="data-[state=checked]:bg-warning" />
+            </label>
+            <label className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4">
+              <div className="flex min-w-0 gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Timer className="h-4 w-4" /></span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[13px] font-medium">Auto-complete free <InfoTip text="When ON, a free user's application is marked Completed the moment it is added (database trigger), with a once-a-minute sweep for anything left Pending. Nothing is submitted for it." /></p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{autoCompleteFree ? "Free apps complete instantly" : "Free apps are processed normally"}</p>
+                </div>
+              </div>
+              <Switch checked={autoCompleteFree} onCheckedChange={setAutoCompleteFree} className="data-[state=checked]:bg-success" />
+            </label>
+          </Panel>
+
+          {/* Failures */}
+          <Panel className="flex flex-col gap-4 p-5">
             <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-[13px] font-medium"><RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />Retries <InfoTip text="When ON, an application that fails for a retryable reason (timeouts, a portal hiccup) goes back to Pending and runs again, up to the number of attempts below. OFF: one attempt, then Failed. Applies to runs from now on." /></p>
-                <p className="mt-1 text-xs text-muted-foreground">{retriesEnabled ? `Up to ${maxAttempts} attempts (1 try + ${maxAttempts - 1} ${maxAttempts - 1 === 1 ? "retry" : "retries"})` : "One attempt, no retries"}</p>
+              <div className="flex min-w-0 gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><RotateCcw className="h-4 w-4" /></span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[13px] font-medium">Retries <InfoTip text="When ON, an application that fails for a retryable reason (timeouts, a portal hiccup) goes back to Pending and runs again, up to the number of attempts below. OFF: one attempt, then Failed. Applies to runs from now on." /></p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{retriesEnabled ? `Up to ${maxAttempts} attempts (1 try + ${maxAttempts - 1} ${maxAttempts - 1 === 1 ? "retry" : "retries"})` : "One attempt, then it goes to Failed — never back to Pending"}</p>
+                </div>
               </div>
               <Switch checked={retriesEnabled} onCheckedChange={(v) => setPrefs({ retriesEnabled: v })} />
             </div>
             {retriesEnabled && (
-              <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Attempts per application">
-                {[2, 3, 4, 5, 6].map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={maxAttempts === k}
-                    onClick={() => setPrefs({ maxAttempts: k })}
-                    className={`num h-8 min-w-9 rounded-md border px-2.5 text-xs font-semibold transition-colors ${maxAttempts === k ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}
-                  >
-                    {k}
-                  </button>
-                ))}
-                <span className="ml-1 text-xs text-muted-foreground">attempts</span>
+              <div>
+                <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Attempts per application</p>
+                <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Attempts per application">
+                  {[2, 3, 4, 5, 6].map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={maxAttempts === k}
+                      onClick={() => setPrefs({ maxAttempts: k })}
+                      className={`num h-9 min-w-10 flex-1 rounded-lg border px-2.5 text-sm font-semibold transition-colors ${maxAttempts === k ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
-          </div>
+          </Panel>
         </div>
-      </Panel>
+      </div>
 
       <PortalHealthStrip />
 
@@ -825,7 +883,7 @@ export function QueueScreen() {
         onOpenChange={(open) => { if (!open) setSelectedApp(null) }}
       >
         <DialogContent
-          className="w-[95vw] max-w-4xl p-0 max-h-[90dvh] overflow-y-auto overflow-x-hidden"
+          className="w-[95vw] max-w-4xl p-0 max-h-[90dvh] overflow-y-auto overflow-x-hidden grid-cols-[minmax(0,1fr)]"
           // Prevent accidental dismissal while streaming
           onInteractOutside={(e) => {
             if (selectedApp && streamingApps.has(selectedApp.id)) e.preventDefault()
@@ -843,6 +901,7 @@ export function QueueScreen() {
               isStreaming={streamingApps.has(selectedApp.id)}
               recordingUrl={null}
               canStart={liveCount < maxConcurrent && !streamingApps.has(selectedApp.id)}
+              slotsLabel={`${liveCount}/${maxConcurrent}`}
               onLearningChange={(id, learning) => {
                 setSelectedApp(prev => prev?.id === id ? { ...prev, learning, status: learning ? 'completed' : prev.status } : prev)
                 refreshQueue()
