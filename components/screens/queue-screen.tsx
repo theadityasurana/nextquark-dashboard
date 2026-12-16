@@ -384,6 +384,9 @@ export function QueueScreen() {
 
   const n = (k: string) => counts[k] ?? 0
   const liveCount = Math.max(n('live'), streamingApps.size)
+  // Slots are browsers. An application parked on an email code or a CAPTCHA has no
+  // browser and no lease, so it must not eat a slot (it showed "Slots full 6/5").
+  const slotsUsed = Math.max(n('processing'), streamingApps.size)
   const stats = {
     totalApps: n('all'),
     successful: n('completed'),
@@ -470,12 +473,12 @@ export function QueueScreen() {
         {/* Slots */}
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-1 font-medium">Slots <InfoTip text="The maximum number of applications running at once, across the worker and manual starts. Kernel's own plan limit still applies on top of this." /></span>
-          <div className="flex items-center gap-[3px]" aria-label={`${liveCount} of ${maxConcurrent} slots in use`}>
+          <div className="flex items-center gap-[3px]" aria-label={`${slotsUsed} of ${maxConcurrent} slots in use`}>
             {Array.from({ length: Math.min(maxConcurrent, 20) }).map((_, i) => (
-              <span key={i} className={`h-3 w-1.5 rounded-[2px] ${i < liveCount ? "bg-chart-2" : "bg-muted-foreground/20"}`} />
+              <span key={i} className={`h-3 w-1.5 rounded-[2px] ${i < slotsUsed ? "bg-chart-2" : "bg-muted-foreground/20"}`} />
             ))}
           </div>
-          <span className={`num font-semibold ${liveCount >= maxConcurrent ? "text-warning" : ""}`}>{liveCount}<span className="font-normal text-muted-foreground">/{maxConcurrent}</span></span>
+          <span className={`num font-semibold ${slotsUsed >= maxConcurrent ? "text-warning" : ""}`}>{slotsUsed}<span className="font-normal text-muted-foreground">/{maxConcurrent}</span></span>
           <div className="flex items-center">
             <button className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40" disabled={maxConcurrent <= 1} onClick={() => setPrefs({ maxConcurrent: Math.max(1, maxConcurrent - 1) })} aria-label="Fewer slots">−</button>
             <button className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40" disabled={maxConcurrent >= 50} onClick={() => setPrefs({ maxConcurrent: Math.min(50, maxConcurrent + 1) })} aria-label="More slots">+</button>
@@ -824,8 +827,8 @@ export function QueueScreen() {
               }}
               isStreaming={streamingApps.has(selectedApp.id)}
               recordingUrl={null}
-              canStart={liveCount < maxConcurrent && !streamingApps.has(selectedApp.id)}
-              slotsLabel={`${liveCount}/${maxConcurrent}`}
+              canStart={slotsUsed < maxConcurrent && !streamingApps.has(selectedApp.id)}
+              slotsLabel={`${slotsUsed}/${maxConcurrent}`}
               onLearningChange={(id, learning) => {
                 setSelectedApp(prev => prev?.id === id ? { ...prev, learning, status: learning ? 'completed' : prev.status } : prev)
                 refreshQueue()
