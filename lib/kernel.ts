@@ -1,4 +1,5 @@
 import { createAdminClient } from "./supabase/admin"
+import { assertBeforeCutoff } from "./run-deadline"
 import { pickActiveKey, clearPickedKey, markKeyBlocked, BILLING_BLOCK_RE } from "./kernel-keys"
 import axios from "axios"
 import Kernel, { ConflictError, RateLimitError, APIError } from "@onkernel/sdk"
@@ -4942,6 +4943,8 @@ async function clickSubmitButton(
   sessionId: string,
   applicationId?: string
 ): Promise<{ clicked: boolean; url: string; bodyText: string; submitStatus?: number }> {
+  // Serverless function about to be cut off: do not press the one button that cannot be undone.
+  assertBeforeCutoff()
   // ── Dry run: report the button, do not press it ──
   // Everything upstream has already happened for real — the form is filled and
   // the audit has passed. This stops at the single step that cannot be undone.

@@ -31,7 +31,13 @@ const INFRA_BACKOFF_SECONDS = 300
 /** Our Kernel key ran out of credit: nothing was wrong with the application, so it is always put back. */
 const KEY_BILLING_RE = /plan needs payment method|write operations are blocked|(missing|insufficient|out of|run out of) (kernel )?credits?|payment required/i
 
+/** The dispatcher's time limit stopped the run before Submit: nothing was wrong with the application. */
+const DEADLINE_RE = /function time limit reached before submit/i
+
 export function decideRunAction(result: RunResultLike, attempt: number, maxAttempts: number): RunAction {
+  if (!result.success && DEADLINE_RE.test(result.error || "")) {
+    return { kind: "retry", backoffSeconds: 10, countsAsAttempt: false }
+  }
   // Even with retries off: a key that ran dry is not the posting's fault, and no try is spent.
   if (!result.success && KEY_BILLING_RE.test(result.error || "") && !/clicked submit/i.test(result.error || "")) {
     return { kind: "retry", backoffSeconds: INFRA_BACKOFF_SECONDS, countsAsAttempt: false }

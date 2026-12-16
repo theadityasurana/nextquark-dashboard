@@ -150,3 +150,10 @@ describe("decideRunAction with retries off (one attempt allowed)", () => {
     expect(decideRunAction({ success: false, error: "Kernel rate limit exceeded" }, 1, 3).kind).toBe("retry")
   })
 })
+
+describe("decideRunAction: dispatcher time limit", () => {
+  it("puts the run back, even with retries off, without spending an attempt", () => {
+    const r = decideRunAction({ success: false, error: "Function time limit reached before Submit; the run will start again" } as never, 1, 1)
+    expect(r).toMatchObject({ kind: "retry", countsAsAttempt: false })
+  })
+})

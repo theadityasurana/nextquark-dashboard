@@ -5,6 +5,7 @@ import { reconcileSubmissionsFromEmail } from "@/lib/submission-email"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { kernelFreeSlots } from "@/lib/kernel-capacity"
 import { kernelCreditGate } from "@/lib/kernel-credit-gate"
+import { setRunCutoff, clearRunCutoff } from "@/lib/run-deadline"
 
 /**
  * Server-side automatic dispatch, so applications start whether or not any
@@ -24,6 +25,33 @@ export const maxDuration = 300
 export const dynamic = "force-dynamic"
 
 const SESSION_STAGGER_MS = 2_000
+/** No Submit click after this many seconds into the function; unfinished runs are put back a few seconds later. */
+const CUTOFF_SECONDS = maxDuration - 35
+const REQUEUE_SECONDS = maxDuration - 20
+
+/**
+ * The function is about to be cut off. Put every run that has not clicked Submit
+ * back in the queue (a run that did stays as it is: the email check settles it).
+ * Only touches a row this function still owns and that is still processing.
+ */
+async function requeueUnfinished(supabase: ReturnType<typeof createAdminClient>, ids: string[], workerId: string, since: string) {
+  for (const id of ids) {
+    try {
+      const { data: clicked } = await supabase
+        .from("application_logs").select("id").eq("application_id", id).gte("timestamp", since)
+        .ilike("message", "%clickSubmitButton: clicked=true%").limit(1)
+      if (clicked && clicked.length > 0) continue
+      const { data } = await supabase
+        .from("live_application_queue")
+        .update({ status: "pending", lease_owner: null, lease_expires_at: null, last_error: "Run reached the dispatcher time limit before Submit; starting it again" })
+        .eq("id", id).eq("status", "processing").eq("lease_owner", workerId)
+        .select("id")
+      if (data && data.length > 0) console.log(`[dispatch] REQUEUED ${id} at the time limit (no Submit yet)`)
+    } catch (err) {
+      console.error(`[dispatch] requeue failed ${id}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+}
 
 export async function GET(request: NextRequest) {
   return handler(request)
@@ -33,6 +61,7 @@ export async function POST(request: NextRequest) {
 }
 
 async function handler(request: NextRequest) {
+  const t0 = Date.now()
   if (request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
@@ -77,7 +106,14 @@ async function handler(request: NextRequest) {
     .from("worker_heartbeats")
     .upsert({ worker_id: "vercel-cron", last_seen: new Date().toISOString(), active: ids.length })
 
+  const finished = new Set<string>()
+  const since = new Date(t0 - 60_000).toISOString()
+  setRunCutoff(workerId, t0 + CUTOFF_SECONDS * 1000)
+  let watchdog: ReturnType<typeof setTimeout> | null = null
+
   after(async () => {
+    const unfinished = () => ids.filter((id) => !finished.has(id))
+    watchdog = setTimeout(() => { void requeueUnfinished(supabase, unfinished(), workerId, since) }, Math.max(0, t0 + REQUEUE_SECONDS * 1000 - Date.now()))
     await Promise.allSettled(
       ids.map(async (id, i) => {
         // Staggered, so a full batch does not hit Kernel's session API at once.
@@ -88,9 +124,13 @@ async function handler(request: NextRequest) {
           console.log(`[dispatch] END ${id} ${summary.outcome} in ${Math.round((Date.now() - startedAt) / 1000)}s`)
         } catch (err) {
           console.error(`[dispatch] CRASH ${id}: ${err instanceof Error ? err.message : String(err)}`)
+        } finally {
+          finished.add(id)
         }
       })
     )
+    if (watchdog) clearTimeout(watchdog)
+    clearRunCutoff(workerId)
     try {
       for (const proof of await reconcileSubmissionsFromEmail(supabase)) console.log(`[dispatch] CONFIRMED BY EMAIL ${proof}`)
     } catch (err) {
