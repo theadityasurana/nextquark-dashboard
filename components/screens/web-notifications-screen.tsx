@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
+import { PricePreview } from "@/components/price-preview"
 import { BellRing, Users, Sparkles, BellOff, Send, FlaskConical, Globe } from "lucide-react"
 import { istString } from "@/lib/ist"
 import { cn } from "@/lib/utils"
@@ -150,6 +151,7 @@ export function WebNotificationsScreen() {
                 </div>
               </div>
             </div>
+            <PricePreview title={title} body={body} />
             <p className="text-[11px] text-muted-foreground">Looks slightly different per browser and OS.</p>
           </div>
         </div>

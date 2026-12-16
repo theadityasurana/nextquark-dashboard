@@ -1,5 +1,6 @@
 import webpush from "web-push"
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { fillPrices, regionOf, usesPrices, type PriceRegion } from "@/lib/regional-prices"
 
 let ready = false
 function initVapid(): boolean {
@@ -16,7 +17,7 @@ function initVapid(): boolean {
 export interface CampaignInput { title: string; body: string; url?: string; template?: string | null; testEmail?: string | null }
 export interface CampaignResult { id: string; targeted: number; delivered: number; failed: number; expired: number }
 
-interface Sub { id: number; endpoint: string; p256dh: string; auth: string }
+interface Sub { id: number; endpoint: string; p256dh: string; auth: string; user_id: string | null }
 
 /** All active website subscriptions (paged), or only one person's for a test. */
 async function audience(db: SupabaseClient, testEmail?: string | null): Promise<Sub[]> {
@@ -28,7 +29,7 @@ async function audience(db: SupabaseClient, testEmail?: string | null): Promise<
   }
   const out: Sub[] = []
   for (let from = 0; from < 200_000; from += 1000) {
-    let q = db.from("web_push_subscriptions").select("id, endpoint, p256dh, auth").is("revoked_at", null).order("id").range(from, from + 999)
+    let q = db.from("web_push_subscriptions").select("id, endpoint, p256dh, auth, user_id").is("revoked_at", null).order("id").range(from, from + 999)
     if (userIds) q = q.in("user_id", userIds)
     const { data, error } = await q
     if (error) throw new Error(error.message)
@@ -45,18 +46,44 @@ async function audience(db: SupabaseClient, testEmail?: string | null): Promise<
  */
 export async function sendWebPushCampaign(db: SupabaseClient, input: CampaignInput): Promise<CampaignResult> {
   if (!initVapid()) throw new Error("VAPID keys are not configured (NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY)")
-  const title = input.title.trim().slice(0, 80)
-  const body = input.body.trim().slice(0, 240)
+  const rawTitle = input.title.trim()
+  const rawBody = input.body.trim()
+  const title = (fillPrices(rawTitle, "IN") ?? rawTitle).slice(0, 80)   // what the history shows
+  const body = (fillPrices(rawBody, "IN") ?? rawBody).slice(0, 240)
   if (!title || !body) throw new Error("Title and message are required")
   const url = (input.url || "/app/jobs").trim()
-  const subs = await audience(db, input.testEmail)
+  let subs = await audience(db, input.testEmail)
+
+  // Prices like {{pro}} become rupees in India and dollars elsewhere. Anyone the text
+  // does not exist for (a top-up outside India) is left out.
+  const priced = usesPrices(rawTitle) || usesPrices(rawBody)
+  const regionOfSub = new Map<number, PriceRegion>()
+  if (priced) {
+    const regions = new Map<string, string | null>()
+    const ids = [...new Set(subs.map((x) => x.user_id).filter((x): x is string => !!x))]
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await db.from("profiles").select("id, pricing_region").in("id", ids.slice(i, i + 200))
+      for (const r of (data ?? []) as { id: string; pricing_region: string | null }[]) regions.set(r.id, r.pricing_region)
+    }
+    subs = subs.filter((x) => {
+      const region = regionOf(x.user_id ? regions.get(x.user_id) : null)
+      if (fillPrices(rawTitle, region) === null || fillPrices(rawBody, region) === null) return false
+      regionOfSub.set(x.id, region)
+      return true
+    })
+  }
+  const payloadFor = (s: Sub, campaignId: string) => {
+    const region = regionOfSub.get(s.id)
+    const t = region ? (fillPrices(rawTitle, region) as string).slice(0, 80) : title
+    const b = region ? (fillPrices(rawBody, region) as string).slice(0, 240) : body
+    return JSON.stringify({ title: t, body: b, url, campaignId, tag: campaignId })
+  }
 
   const { data: campaign, error } = await db.from("web_push_campaigns")
     .insert({ title, body, url, template: input.template ?? null, audience: input.testEmail ? `test:${input.testEmail}` : "all", targeted: subs.length })
     .select("id").single()
   if (error || !campaign) throw new Error(error?.message || "Could not create the campaign")
   const id = (campaign as { id: string }).id
-  const payload = JSON.stringify({ title, body, url, campaignId: id, tag: id })
 
   let delivered = 0, failed = 0, expired = 0
   const okIds: number[] = []
@@ -67,7 +94,7 @@ export async function sendWebPushCampaign(db: SupabaseClient, input: CampaignInp
     while (next < subs.length) {
       const s = subs[next++]
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 24 * 3600, urgency: "normal" })
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payloadFor(s, id), { TTL: 24 * 3600, urgency: "normal" })
         delivered++; okIds.push(s.id)
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode

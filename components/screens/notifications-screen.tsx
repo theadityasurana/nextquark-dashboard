@@ -12,6 +12,8 @@ import { Bell, Users, CheckCircle, Loader2, Calendar, Smartphone, ChevronDown, C
 import { toast } from "sonner"
 import { PageHeader } from "@/components/ui/dashboard"
 import { istString, istTimeString } from "@/lib/ist"
+import { PricePreview } from "@/components/price-preview"
+import { fillPrices } from "@/lib/regional-prices"
 
 const TEMPLATES: { category: string; items: { title: string; body: string; screen?: string }[] }[] = [
   {
@@ -42,13 +44,13 @@ const TEMPLATES: { category: string; items: { title: string; body: string; scree
     category: "Premium & Promotions",
     items: [
       // Plans and prices as on the Iris website (the Trial, Lifetime and top-ups are website-only, so they are not here).
-      { title: "75 applications a month for ₹499", body: "Starter: Iris fills and submits the forms for you. Pick a plan and get your evenings back.", screen: "/premium" },
-      { title: "200 applications a month for ₹999", body: "Pro, our most popular plan: 200 auto-applications and 10 interview practice sessions every month.", screen: "/premium" },
-      { title: "500 applications a month for ₹2,199", body: "Ultra is built for a serious job hunt: 500 applications sent for you every month.", screen: "/premium" },
-      { title: "Pay for 3 months, pay less per application", body: "Quarterly plans: Starter ₹1,199, Pro ₹2,399, Ultra ₹5,999 for three months of credits at once.", screen: "/premium" },
-      { title: "Applications from about ₹4 each", body: "On a 3-month plan, Iris applies to jobs for you from roughly ₹4 per application.", screen: "/premium" },
+      { title: "75 applications a month for {{starter}}", body: "Starter: Iris fills and submits the forms for you. Pick a plan and get your evenings back.", screen: "/premium" },
+      { title: "200 applications a month for {{pro}}", body: "Pro, our most popular plan: 200 auto-applications and 10 interview practice sessions every month.", screen: "/premium" },
+      { title: "500 applications a month for {{ultra}}", body: "Ultra is built for a serious job hunt: 500 applications sent for you every month.", screen: "/premium" },
+      { title: "Pay for 3 months, pay less per application", body: "Quarterly plans: Starter {{starter_q}}, Pro {{pro_q}}, Ultra {{ultra_q}} for three months of credits at once.", screen: "/premium" },
+      { title: "Applications from about {{per_app}} each", body: "On a 3-month plan, Iris applies to jobs for you from roughly {{per_app}} per application.", screen: "/premium" },
       { title: "Out of free applications?", body: "Free accounts get 10 applications a month. Upgrade and Iris keeps applying for you every day.", screen: "/premium" },
-      { title: "Let Iris do the applying", body: "Plans start at ₹499 a month. Iris sends your applications while you focus on interviews.", screen: "/premium" },
+      { title: "Let Iris do the applying", body: "Plans start at {{starter}} a month. Iris sends your applications while you focus on interviews.", screen: "/premium" },
     ],
   },
   {
@@ -92,7 +94,7 @@ const NOTIFICATION_TYPES = [
     id: "promotion",
     label: "Promotion",
     title: "Let Iris apply for you",
-    body: "Plans start at ₹499 a month: 75 applications sent for you. Pick yours.",
+    body: "Plans start at {{starter}} a month: 75 applications sent for you. Pick yours.",
   },
   {
     id: "reminder",
@@ -703,7 +705,7 @@ export function NotificationsScreen() {
               <div>
                 <p className="text-xs font-semibold text-muted-foreground mb-2">iOS</p>
                 <div className="rounded-lg bg-gradient-to-br from-slate-700 to-slate-900 p-4">
-                  <IOSPreview title={title} body={body} />
+                  <IOSPreview title={fillPrices(title, "IN") ?? title} body={fillPrices(body, "IN") ?? body} />
                 </div>
               </div>
 
@@ -711,9 +713,11 @@ export function NotificationsScreen() {
               <div>
                 <p className="text-xs font-semibold text-muted-foreground mb-2">Android</p>
                 <div className="rounded-lg bg-gradient-to-br from-slate-800 to-slate-950 p-4">
-                  <AndroidPreview title={title} body={body} />
+                  <AndroidPreview title={fillPrices(title, "IN") ?? title} body={fillPrices(body, "IN") ?? body} />
                 </div>
               </div>
+
+              <PricePreview title={title} body={body} />
 
               {/* Meta */}
               <div className="rounded-lg bg-accent/40 p-3 space-y-1.5">

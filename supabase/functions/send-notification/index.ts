@@ -1,3 +1,4 @@
+import { fillPrices, regionOf, usesPrices } from './prices.ts'
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { notifyDeveloper } from '../_shared/notify-developer.ts'
@@ -122,8 +123,9 @@ serve(async (req) => {
     const { data: notif, error: insertError } = await supabase
       .from('notifications')
       .insert({
-        title,
-        body,
+        // History shows the India wording; each person gets their own currency when it is sent.
+        title: fillPrices(title, 'IN') ?? title,
+        body: fillPrices(body, 'IN') ?? body,
         data: data || {},
         target_user_id: targetUserId || null,
         type: notifType,
@@ -166,12 +168,40 @@ serve(async (req) => {
       )
     }
 
+    // Prices like {{pro}} become rupees for people in India and dollars for everyone else.
+    // Anyone the text does not exist for (a top-up outside India) is left out.
+    const texts: { title: string; body: string }[] = []
+    if (usesPrices(title) || usesPrices(body)) {
+      const regions = new Map<string, string | null>()
+      const ids = [...new Set(tokens.map((t) => t.user_id).filter((x): x is string => !!x))]
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data: rows } = await supabase.from('profiles').select('id, pricing_region').in('id', ids.slice(i, i + 200))
+        for (const r of rows ?? []) regions.set(r.id, r.pricing_region)
+      }
+      for (let i = tokens.length - 1; i >= 0; i--) {
+        const region = regionOf(tokens[i].user_id ? regions.get(tokens[i].user_id as string) : null)
+        const t = fillPrices(title, region)
+        const b = fillPrices(body, region)
+        if (t === null || b === null) tokens.splice(i, 1)
+      }
+      for (const t of tokens) {
+        const region = regionOf(t.user_id ? regions.get(t.user_id) : null)
+        texts.push({ title: fillPrices(title, region) as string, body: fillPrices(body, region) as string })
+      }
+    }
+    if (tokens.length === 0) {
+      return new Response(
+        JSON.stringify({ success: true, tokenCount: 0, message: 'Nobody to send to: this text does not apply to the chosen people (top-ups are India only)' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
     // Send via Expo Push API (max 100 per request)
-    const messages = tokens.map((t) => ({
+    const messages = tokens.map((t, i) => ({
       to: t.push_token,
       sound: 'default',
-      title,
-      body,
+      title: texts[i]?.title ?? title,
+      body: texts[i]?.body ?? body,
       data: { ...(data || {}), notificationId: notif?.id },
     }))
 
