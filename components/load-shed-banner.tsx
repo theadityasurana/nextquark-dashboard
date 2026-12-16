@@ -15,7 +15,7 @@ export function LoadShedBanner() {
   if (!data || !level || level === "normal") return null
   const critical = level === "critical"
   return (
-    <Link href="/settings" className={`flex items-center gap-2 px-4 py-1.5 text-xs font-medium text-white ${critical ? "bg-destructive" : "bg-warning"}`}>
+    <Link href="/settings?tab=database" className={`flex items-center gap-2 px-4 py-1.5 text-xs font-medium text-white ${critical ? "bg-destructive" : "bg-warning"}`}>
       <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
       <span className="truncate">
         {data.unreachable ? "The database is not answering. Scheduled background jobs are being held back." : `Database ${LEVEL_TEXT[level].label.toLowerCase()}: ${LEVEL_TEXT[level].short.toLowerCase()}. Background jobs are paused or slowed${data.mode === "force_shed" ? " (you turned this on)" : ""}.`}

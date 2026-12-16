@@ -11,7 +11,7 @@ import { useTheme } from "@/components/theme-provider"
 import {
   LayoutDashboard, Zap, Users, Building2, Briefcase, Bot,
   ScrollText, Settings, LogOut, Menu, Search, ChevronRight, PanelLeftClose, PanelLeftOpen,
-  Mail, DollarSign, Globe, Sun, Moon, BellRing, Brain, TrendingUp, SlidersHorizontal, MessageCircle, ShieldAlert, HandCoins, Tag,
+  Mail, DollarSign, Globe, Sun, Moon, BellRing, Brain, TrendingUp, SlidersHorizontal, MessageCircle, ShieldAlert, HandCoins, Tag, Gauge
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from "@/components/ui/command"
@@ -277,6 +277,7 @@ function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
         <CommandGroup heading="Actions">
           <CommandItem value="settings general" onSelect={() => go("/settings")}><Settings className="h-4 w-4" /> Settings</CommandItem>
           <CommandItem value="app control remote config" onSelect={() => go("/settings?tab=app-control")}><SlidersHorizontal className="h-4 w-4" /> App control</CommandItem>
+          <CommandItem value="database load protection connections" onSelect={() => go("/settings?tab=database")}><Gauge className="h-4 w-4" /> Database load</CommandItem>
           <CommandItem value="logs" onSelect={() => go("/settings?tab=logs")}><ScrollText className="h-4 w-4" /> Logs</CommandItem>
           <CommandItem value="push notifications" onSelect={() => go("/notifications")}><BellRing className="h-4 w-4" /> Push notifications</CommandItem>
           <CommandItem value="toggle theme dark light" onSelect={() => { toggle(); onOpenChange(false) }}><Sun className="h-4 w-4" /> Toggle theme</CommandItem>

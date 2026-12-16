@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Activity, Database, Gauge, Timer } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { InfoTip } from "@/components/info-tip"
 import { Segmented, chartTooltip, axisTick, gridStroke } from "@/components/ui/dashboard"
 import { istTimeString, istDateString } from "@/lib/ist"
 import { CATEGORY_LABEL, SOURCE_LABEL, type Breakdown, type Slice, type Source } from "@/lib/load-breakdown"
@@ -86,10 +87,10 @@ function SliceRow({ s, color, dash }: { s: Slice; color: string; dash?: number }
   )
 }
 
-function Stat({ icon: Icon, label, value, sub, tone }: { icon: React.ElementType; label: string; value: React.ReactNode; sub?: string; tone?: string }) {
+function Stat({ icon: Icon, label, value, sub, tone, tip }: { icon: React.ElementType; label: string; value: React.ReactNode; sub?: string; tone?: string; tip?: { title: string; body: React.ReactNode } }) {
   return (
     <div className="panel flex flex-col gap-1 p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" /> {label}</div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" /> {label}{tip && <InfoTip title={tip.title}>{tip.body}</InfoTip>}</div>
       <div className="text-2xl font-semibold tabular-nums" style={tone ? { color: tone } : undefined}>{value}</div>
       {sub && <div className="text-[11px] text-muted-foreground">{sub}</div>}
     </div>
@@ -100,7 +101,10 @@ function Stat({ icon: Icon, label, value, sub, tone }: { icon: React.ElementType
  * Where the database load is: right now, who is asking, and how it looked over time.
  * "compact" is the Overview version; "full" is the Settings version.
  */
-export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "full"; shed?: LoadShedStatus | null }) {
+export type LoadSection = "stats" | "where" | "timeline" | "pressure" | "now" | "queries"
+const ALL_SECTIONS: LoadSection[] = ["stats", "where", "timeline", "pressure", "now", "queries"]
+
+export function LoadPanel({ variant = "full", shed, show, hideTitle }: { variant?: "compact" | "full"; shed?: LoadShedStatus | null; show?: LoadSection[]; hideTitle?: boolean }) {
   const [hours, setHours] = useState<1 | 6 | 24>(variant === "compact" ? 24 : 24)
   const { data, isLoading } = useSWR<Resp>(`/api/load-breakdown?hours=${hours}`, fetcher, { refreshInterval: 20_000, keepPreviousData: true, revalidateOnFocus: false })
   const bd = data?.breakdown && data.breakdown.ok ? data.breakdown.value : null
@@ -108,6 +112,7 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
   const top = data?.top && data.top.ok ? data.top.value : null
   const history = data?.history && data.history.ok ? data.history.value : []
   const compact = variant === "compact"
+  const has = (x: LoadSection) => (show ?? (compact ? (['stats', 'where', 'timeline'] as LoadSection[]) : ALL_SECTIONS)).includes(x)
 
   const used = now ? Math.round((100 * now.total) / Math.max(now.max, 1)) : null
   const level: Level = shed?.effective ?? (used === null ? "normal" : used >= 90 ? "critical" : used >= 75 ? "busy" : "normal")
@@ -119,36 +124,55 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-tight">Where the database load is</h2>
-          <p className="text-xs text-muted-foreground">
+          {!hideTitle && (
+            <h2 className="flex items-center gap-1.5 text-base font-semibold leading-tight">
+              Where the database load is
+              <InfoTip title="What is this section?">
+                <p>Your database can only answer so many things at once. When it gets overloaded, sign-in, the job feed and payments slow down or fail for everyone.</p>
+                <p>This section shows <b>what is using the database</b> and <b>who is asking</b>, right now and over the last day, so you can see what to fix or pause.</p>
+                <p>Use the 1h / 6h / 24h buttons to change how far back it looks.</p>
+              </InfoTip>
+            </h2>
+          )}
+          {(has("where") || has("timeline") || has("stats")) && <p className="text-xs text-muted-foreground">
             “Database time” is how long requests spent waiting for and using the database. A bigger share means a bigger part of the load.
-          </p>
+          </p>}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {compact && <Link href="/settings" className="text-xs text-primary hover:underline">Full breakdown in Settings</Link>}
+          {compact && <Link href="/settings?tab=database" className="text-xs text-primary hover:underline">Full breakdown, history and controls</Link>}
           <Segmented value={String(hours)} onChange={(v) => setHours(Number(v) as 1 | 6 | 24)} options={[{ value: "1", label: "1h" }, { value: "6", label: "6h" }, { value: "24", label: "24h" }]} />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {has("stats") && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Gauge} label="Database fullness right now" value={used === null ? "…" : `${used}%`} tone={LEVEL_COLOR[level]}
-          sub={now ? `${now.total} of ${now.max} connections · ${LEVEL_TEXT[level].label}` : undefined} />
-        <Stat icon={Activity} label="Queries running right now" value={now ? now.active : "…"} sub="more than ~10 at once means the database is struggling" />
+          sub={now ? `${now.total} of ${now.max} connections · ${LEVEL_TEXT[level].label}` : undefined}
+          tip={{ title: "Database fullness", body: <><p>The database has a fixed number of &quot;doors&quot; (connections) that apps use to talk to it. This is how many are open right now.</p><p>Around <b>55% is normal</b>, because Supabase keeps some open all the time. Above <b>75%</b> it is crowded. Above <b>90%</b> people start getting errors.</p><p>The coloured word (Normal / Busy / Critical) is the level that database protection is working from.</p></> }} />
+        <Stat icon={Activity} label="Queries running right now" value={now ? now.active : "…"} sub="more than ~10 at once means the database is struggling"
+          tip={{ title: "Queries running right now", body: <><p>A &quot;query&quot; is one question the app asks the database, like &quot;show me this person&apos;s jobs&quot;. This is how many are being answered at this exact second.</p><p><b>0 to 4</b> is calm. <b>10 or more</b> at once means the database is working too hard and things get slow.</p></> }} />
         <Stat icon={Database} label={`Requests in the last ${hours}h`} value={bd ? nf(bd.totalRequests) : "…"}
           sub={bd ? `${nf(bd.totalFailed)} failed (${bd.totalRequests ? Math.round((1000 * bd.totalFailed) / bd.totalRequests) / 10 : 0}%)` : undefined}
-          tone={bd && bd.totalRequests && bd.totalFailed / bd.totalRequests > 0.05 ? LEVEL_COLOR.critical : undefined} />
-        <Stat icon={Timer} label={`Database time in the last ${hours}h`} value={bd ? fmtDuration(bd.totalDbSeconds) : "…"} sub="added up across every request" />
-      </div>
+          tone={bd && bd.totalRequests && bd.totalFailed / bd.totalRequests > 0.05 ? LEVEL_COLOR.critical : undefined}
+          tip={{ title: "Requests and failed", body: <><p>Every time the app, the website or this dashboard asks the database for something, that is one request. This is how many there were in the time you picked.</p><p><b>Failed</b> means the database answered with an error or was too busy to answer. A few percent is a warning sign; under 1% is healthy. The number turns red above 5%.</p></> }} />
+        <Stat icon={Timer} label={`Database time in the last ${hours}h`} value={bd ? fmtDuration(bd.totalDbSeconds) : "…"} sub="added up across every request"
+          tip={{ title: "Database time", body: <><p>For every request we measure how long it spent waiting for the database and being answered. This adds all of those together.</p><p>It can be longer than the clock time, because many requests happen at the same moment. Think of it as <b>the total amount of work</b> the database was asked to do. It is what the percentages below are shares of.</p></> }} />
+      </div>}
 
-      {data?.breakdown && !data.breakdown.ok && (
+      {(has("where") || has("timeline")) && data?.breakdown && !data.breakdown.ok && (
         <div className="rounded-lg bg-muted px-4 py-3 text-xs text-muted-foreground">The request-log part is unavailable right now ({data.breakdown.error}). The live parts below still work.</div>
       )}
 
       {/* share by kind of request + by who asked */}
-      <div className={`grid gap-4 ${compact ? "lg:grid-cols-2" : "lg:grid-cols-5"}`}>
+      {has("where") && <div className={`grid gap-4 ${compact ? "lg:grid-cols-2" : "lg:grid-cols-5"}`}>
         <Card className={`bg-card border-border ${compact ? "" : "lg:col-span-3"}`}>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Which part of the system uses the database</CardTitle>
+            <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Which part of the system uses the database
+              <InfoTip title="Reading this list">
+                <p>Each row is one kind of request. The <b>percentage</b> is its share of all the database&apos;s time, so the biggest bar is the biggest cause of load.</p>
+                <p>Below each bar: how many requests, how much database time they took, and how many failed.</p>
+                <p><b>&quot;x% of it from this dashboard and workers&quot;</b> tells you how much of that row is you (the dashboard, the application runners, scheduled jobs) rather than people using the app. That part you can reduce.</p>
+                <p>&quot;Table: …&quot; rows are individual database tables that don&apos;t fit a bigger group.</p>
+              </InfoTip></CardTitle>
             <p className="text-xs text-muted-foreground">Share of all database time, by kind of request.</p>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
@@ -159,7 +183,11 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
         </Card>
         <Card className={`bg-card border-border ${compact ? "" : "lg:col-span-2"}`}>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Who is asking</CardTitle>
+            <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Who is asking
+              <InfoTip title="Who is asking">
+                <p><b>People using the app and website</b> are real users: their phones and browsers. These are the ones you never want to slow down.</p>
+                <p><b>This dashboard, workers and background functions</b> are your own systems: this admin site, the machines that fill in applications, and scheduled jobs. If this share is big, you can lower it by pausing background jobs.</p>
+              </InfoTip></CardTitle>
             <p className="text-xs text-muted-foreground">People using Iris, versus this dashboard and the workers.</p>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
@@ -173,12 +201,17 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
             )}
           </CardContent>
         </Card>
-      </div>
+      </div>}
 
       {/* timeline */}
-      <Card className="bg-card border-border">
+      {has("timeline") && <Card className="bg-card border-border">
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium">Database time over time, by kind of request</CardTitle>
+          <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Database time over time, by kind of request
+            <InfoTip title="Reading this graph">
+              <p>Left to right is time (India time). The <b>height</b> is how much database work happened in that period, so a tall spike means a busy moment.</p>
+              <p>Each colour is one kind of request, the same colours as the list above, so you can see <b>what caused a spike</b>: look at which colour got bigger.</p>
+              <p>Hover over the graph to see exact numbers.</p>
+            </InfoTip></CardTitle>
           <p className="text-xs text-muted-foreground">Each colour is one kind of request (same colours as above). Taller means more load in that period. Times are IST.</p>
         </CardHeader>
         <CardContent className="h-[260px]">
@@ -195,14 +228,19 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
             </ResponsiveContainer>
           ) : <div className="h-full shimmer rounded-lg" />}
         </CardContent>
-      </Card>
+      </Card>}
 
-      {!compact && (
+      {(has("pressure") || has("now") || has("queries")) && (
         <>
           {/* pressure history */}
-          <Card className="bg-card border-border">
+          {has("pressure") && <Card className="bg-card border-border">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">How full the database has been</CardTitle>
+              <CardTitle className="flex items-center gap-1.5 text-sm font-medium">How full the database has been
+              <InfoTip title="Reading this graph">
+                <p>The <b>blue line</b> is how many of the database&apos;s connections were in use on average in each period. The <b>dotted orange line</b> is the single busiest moment in that period.</p>
+                <p>The dashed <b>orange</b> and <b>red</b> lines are the levels where protection starts (Busy) and goes to emergency mode (Critical). When the lines touch or cross them, background work was being paused.</p>
+                <p>This only has data from when protection was switched on, so it fills in as time passes.</p>
+              </InfoTip></CardTitle>
               <p className="text-xs text-muted-foreground">
                 Percent of connections in use (line = average, dashed = the highest moment in that period). History starts when protection was switched on and grows from there.
               </p>
@@ -223,12 +261,17 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
                 </ResponsiveContainer>
               ) : <p className="text-sm text-muted-foreground">Collecting history… a point is saved about once a minute, so this fills in shortly.</p>}
             </CardContent>
-          </Card>
+          </Card>}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          {has("now") && <div className="grid gap-4 lg:grid-cols-2">
             <Card className="bg-card border-border">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Right now: who is holding connections</CardTitle>
+                <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Right now: who is holding connections
+                  <InfoTip title="Who is holding connections">
+                    <p>Each row is a service that has opened connections to your database. The bar shows its share of all the database&apos;s connections.</p>
+                    <p><b>Orange</b> means it is running something right now; <b>blue</b> means it is just keeping a connection open, which is normal.</p>
+                    <p>&quot;Stuck waiting inside a transaction&quot; means a connection is held open doing nothing, which wastes space. A few seconds is fine; many for a long time is a problem.</p>
+                  </InfoTip></CardTitle>
                 <p className="text-xs text-muted-foreground">Many of these are Supabase&apos;s own services keeping a few connections open, which is normal.</p>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
@@ -246,7 +289,11 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
             </Card>
             <Card className="bg-card border-border">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Queries running this second</CardTitle>
+                <CardTitle className="flex items-center gap-1.5 text-sm font-medium">Queries running this second
+                  <InfoTip title="Queries running this second">
+                    <p>These are the questions the database is answering at this very moment, longest-running first, with who asked and how many seconds so far.</p>
+                    <p>Most finish in a fraction of a second, so this list is usually short or empty. If the <b>same slow one stays here</b> for many seconds, that is probably what is clogging the database. &quot;Waiting on a lock&quot; means it is queued behind another query.</p>
+                  </InfoTip></CardTitle>
                 <p className="text-xs text-muted-foreground">The longest-running first. Nothing here is normal when the list stays long.</p>
               </CardHeader>
               <CardContent className="flex flex-col gap-2">
@@ -259,11 +306,16 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
                 ))}
               </CardContent>
             </Card>
-          </div>
+          </div>}
 
-          <Card className="bg-card border-border">
+          {has("queries") && <Card className="bg-card border-border">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">The heaviest queries</CardTitle>
+              <CardTitle className="flex items-center gap-1.5 text-sm font-medium">The heaviest queries
+                <InfoTip title="The heaviest queries">
+                  <p>The database remembers which of its questions have cost the most time in total since its counters were last reset (the date shown below).</p>
+                  <p>The <b>percentage</b> is that question&apos;s share of all database time. <b>Calls</b> is how often it was asked and <b>avg</b> is how long one takes.</p>
+                  <p>The best things to fix first are ones with a <b>high percentage and a high average</b>. Lots of calls with a tiny average is usually fine.</p>
+                </InfoTip></CardTitle>
               <p className="text-xs text-muted-foreground">
                 What the database spent the most time on since {top?.since ? `${istDateString(top.since, { day: "2-digit", month: "short" })} ${istTimeString(top.since, { hour: "2-digit", minute: "2-digit", hour12: false })} IST` : "its counters were last reset"}.
                 Counts add up over that whole period, not just the range above.
@@ -281,7 +333,7 @@ export function LoadPanel({ variant = "full", shed }: { variant?: "compact" | "f
                 </div>
               )) : <div className="h-24 shimmer rounded-lg" />}
             </CardContent>
-          </Card>
+          </Card>}
         </>
       )}
     </div>
