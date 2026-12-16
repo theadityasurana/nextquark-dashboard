@@ -38,7 +38,7 @@ export interface Charge {
   at: string                 // ISO timestamp
   userId: string | null
   source: ChargeSource
-  plan: PlanId | null
+  plan: PlanId | "lifetime" | null
   kind: "new" | "renewal"
   amount: number             // what the customer paid, original currency, major units
   currency: string
@@ -215,17 +215,22 @@ export function playEstimates(rows: any[], recorded: Charge[], now = new Date())
 /** Website charges straight from Dodo: real discount, tax, fee and net per payment. */
 async function dodoCharges(db: Db, dodo: DodoSummary): Promise<Charge[]> {
   const { data } = await db.from("web_subscriptions").select("user_id, plan, dodo_subscription_id")
+  // A Lifetime purchase is a one-time payment: it has no subscription, so it used to read as Pro.
+  const { data: life } = await db.from("web_lifetime_members").select("user_id, dodo_payment_id")
+  const lifetimeByPayment = new Map(((life ?? []) as { user_id: string; dodo_payment_id: string | null }[])
+    .filter((l) => l.dodo_payment_id).map((l) => [l.dodo_payment_id!, l.user_id]))
   const bySub = new Map(((data ?? []) as { user_id: string; plan: string | null; dodo_subscription_id: string | null }[])
     .filter((w) => w.dodo_subscription_id).map((w) => [w.dodo_subscription_id!, w]))
   const seen = new Set<string>()
   return dodo.payments.map((p) => {
     const w = p.subscriptionId ? bySub.get(p.subscriptionId) : undefined
+    const lifetimeUser = lifetimeByPayment.get(p.id)
     const key = p.subscriptionId ?? p.id
     const kind: Charge["kind"] = p.chargeType === "renewal" || seen.has(key) ? "renewal" : "new"
     seen.add(key)
     return {
-      id: p.id, at: p.at, userId: w?.user_id ?? null, source: "web" as const,
-      plan: planOf({ subscription_plan: w?.plan ?? null, subscription_type: "premium" }),
+      id: p.id, at: p.at, userId: lifetimeUser ?? w?.user_id ?? null, source: "web" as const,
+      plan: lifetimeUser ? ("lifetime" as const) : planOf({ subscription_plan: w?.plan ?? null, subscription_type: "premium" }),
       kind, amount: p.total, currency: p.currency,
       usd: p.netUSD, grossUSD: p.grossUSD, taxUSD: p.taxUSD, feeUSD: p.feeUSD,
       discountUSD: p.discountUSD, discountCode: p.discountCode,

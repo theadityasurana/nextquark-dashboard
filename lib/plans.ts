@@ -44,6 +44,14 @@ export async function webTrialUserIds(supabase: { from: (t: string) => any }): P
   const { data } = await supabase.from("web_subscriptions").select("user_id").eq("plan", "trial").in("status", ["active", "on_hold"])
   return new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id))
 }
+/**
+ * Lifetime members are stored in profiles as an ordinary active Ultra plan with no end
+ * date (grant_web_lifetime), so web_lifetime_members is the only thing that marks them.
+ */
+export async function webLifetimeUserIds(supabase: { from: (t: string) => any }): Promise<Set<string>> {
+  const { data } = await supabase.from("web_lifetime_members").select("user_id")
+  return new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id))
+}
 export const PLAN_IDS: PlanId[] = PLANS.map(p => p.id)
 export const FREE_SWIPES_PER_CYCLE = 10
 export const PLAN_BY_ID = Object.fromEntries(PLANS.map(p => [p.id, p])) as Record<PlanId, PlanPrice>

@@ -25,7 +25,7 @@ const INTL_MAP: Record<string, (typeof INTL)[number]> = Object.fromEntries(INTL.
 const IN_MAP: Record<string, (typeof IN)[number]>     = Object.fromEntries(IN.map((p) => [p.id, p]))
 
 const PC: Record<string, string> = {
-  free: "var(--muted-foreground)", starter: "var(--chart-2)", pro: "var(--chart-1)", ultra: "var(--chart-3)", trial: "var(--chart-5)",
+  free: "var(--muted-foreground)", starter: "var(--chart-2)", pro: "var(--chart-1)", ultra: "var(--chart-3)", trial: "var(--chart-5)", lifetime: "var(--chart-4)",
 }
 
 const TT = chartTooltip
@@ -185,6 +185,7 @@ export function PricingScreen() {
   // Donut: all plans combined
   const donutData = [
     { name: "Free", value: free, color: PC.free },
+    ...((planCounts.lifetime ?? 0) > 0 ? [{ name: "Lifetime", value: planCounts.lifetime, color: PC.lifetime }] : []),
     ...PLANS.map((p) => p.id)
       .filter((id) => (planCounts[id] ?? 0) > 0)
       .map((id) => ({ name: id.charAt(0).toUpperCase() + id.slice(1), value: planCounts[id] ?? 0, color: PC[id] })),
@@ -397,7 +398,8 @@ export function PricingScreen() {
                 {paidUsers.map((user) => {
                   const plan    = user.plan ?? "free"
                   const isIN    = user.region === "IN"
-                  const planInfo = isIN ? IN_MAP[plan] : INTL_MAP[plan]
+                  const isLifetime = plan === "lifetime"
+                  const planInfo = isLifetime ? undefined : isIN ? IN_MAP[plan] : INTL_MAP[plan]
                   const listPrice = planInfo ? (user.billing_period === "quarterly" ? planInfo.quarterly / 3 : planInfo.monthly) : 0
                   const price   = planInfo ? (isIN ? fmtINR(listPrice) : fmtUSD(listPrice)) : "—"
                   // Same rule as the app (has_paid_access): "Expired" only once access has really ended.
@@ -417,13 +419,13 @@ export function PricingScreen() {
                         <span className="inline-flex items-center gap-1.5 text-xs capitalize"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PC[plan] ?? PC.free }} />{plan}</span>
                       </td>
                       <td className="hidden px-4 py-2.5 text-xs text-muted-foreground sm:table-cell">{user.region === "IN" ? "India" : "International"}</td>
-                      <td className="hidden px-4 py-2.5 text-xs text-muted-foreground sm:table-cell">{user.billing_period === "quarterly" ? "Quarterly" : "Monthly"}</td>
+                      <td className="hidden px-4 py-2.5 text-xs text-muted-foreground sm:table-cell">{isLifetime ? "One-time" : user.billing_period === "quarterly" ? "Quarterly" : "Monthly"}</td>
                       <td className="hidden px-4 py-2.5 text-xs capitalize text-muted-foreground lg:table-cell">{user.platform ?? "—"}</td>
                       <td className="num hidden px-4 py-2.5 text-right text-[13px] sm:table-cell">{price}</td>
                       <td className="hidden px-5 py-2.5 text-right md:table-cell">
                         <div className="flex items-center justify-end gap-2">
                           <span className="text-xs tabular-nums text-muted-foreground">
-                            {user.subscription_end_date ? istDateString(user.subscription_end_date, { month: "short", day: "numeric", year: "numeric" }, "en-US") : "—"}
+                            {isLifetime ? "Never" : user.subscription_end_date ? istDateString(user.subscription_end_date, { month: "short", day: "numeric", year: "numeric" }, "en-US") : "—"}
                           </span>
                           {expired && <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">Expired</span>}
                         </div>

@@ -1,7 +1,7 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
-import { planOf, periodOf, regionOf, subscriptionState, monthlyRevenue, webTrialUserIds } from "@/lib/plans"
+import { planOf, periodOf, regionOf, subscriptionState, monthlyRevenue, webTrialUserIds, webLifetimeUserIds } from "@/lib/plans"
 
 // Paid and lapsed subscribers, with the app's rules applied (lib/plans.ts).
 // profiles has no `region` / `platform` columns: the old select always failed
@@ -28,8 +28,9 @@ async function load(): Promise<Response> {
   }
 
   // Website Trial subscribers are mirrored as starter in profiles: show them as Trial, billed on the website.
-  const [trialIds, webSubs] = await Promise.all([
+  const [trialIds, lifetimeIds, webSubs] = await Promise.all([
     webTrialUserIds(supabase),
+    webLifetimeUserIds(supabase),
     // user → website processor ("dodo" | "razorpay").
     supabase.from("web_subscriptions").select("user_id, provider, period, recurring_amount").then(({ data }) => new Map(((data ?? []) as WebSubRow[]).map((w) => [w.user_id, w]))),
   ])
@@ -40,7 +41,7 @@ async function load(): Promise<Response> {
     email: r.email,
     full_name: r.full_name,
     subscription_type: r.subscription_type,
-    plan: planOf(r),
+    plan: lifetimeIds.has(r.id) ? "lifetime" : planOf(r),
     state: subscriptionState(r),
     subscription_status: r.subscription_status,
     subscription_start_date: r.subscription_start_date,
@@ -48,9 +49,10 @@ async function load(): Promise<Response> {
     billing_period: periodOf(r),
     region: regionOf(r),
     // web = website via Dodo, razorpay = website via Razorpay (India). The app doesn't use Razorpay.
-    platform: webSubs.has(r.id) ? ((webSubs.get(r.id)?.provider ?? "dodo") === "razorpay" ? "razorpay" : "web") : r.google_play_purchase_token ? "android" : null,
+    platform: lifetimeIds.has(r.id) ? "web" : webSubs.has(r.id) ? ((webSubs.get(r.id)?.provider ?? "dodo") === "razorpay" ? "razorpay" : "web") : r.google_play_purchase_token ? "android" : null,
     // Razorpay subs carry the real charge (discounts, the ₹10 test plan): use it, per month. Others: list price.
-    monthly_revenue: razorpayMonthly(webSubs.get(r.id)) ?? monthlyRevenue(r),
+    monthly_revenue: lifetimeIds.has(r.id) ? 0 : razorpayMonthly(webSubs.get(r.id)) ?? monthlyRevenue(r),
+    lifetime: lifetimeIds.has(r.id),
   })))
 }
 

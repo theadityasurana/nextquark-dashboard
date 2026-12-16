@@ -1,7 +1,7 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
-import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, webTrialUserIds, type SubscriptionRow } from "@/lib/plans"
+import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, webTrialUserIds, webLifetimeUserIds, type SubscriptionRow } from "@/lib/plans"
 import { listAllAuthUsers } from "@/lib/auth-users"
 import { loadDodo, toUSD } from "@/lib/revenue"
 
@@ -30,8 +30,8 @@ async function getAllProfiles(supabase: ReturnType<typeof createAdminClient>) {
 
 async function load(): Promise<Response> {
   const supabase = createAdminClient()
-  const [totalUsers, rawRows, trialIds, dodo, webSubsRes] = await Promise.all([
-    getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase),
+  const [totalUsers, rawRows, trialIds, lifetimeIds, dodo, webSubsRes] = await Promise.all([
+    getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase), webLifetimeUserIds(supabase),
     loadDodo(supabase),
     supabase.from("web_subscriptions").select("user_id, dodo_subscription_id, status, provider, period, recurring_amount"),
   ])
@@ -66,6 +66,8 @@ async function load(): Promise<Response> {
     const state = subscriptionState(row)
     if (state === "lapsed") lapsed++
     if (!hasPaidAccess(row)) { planCounts.free++; continue }
+    // Lifetime: paid once, so it is a member count, not Ultra and not monthly revenue.
+    if (lifetimeIds.has(row.id)) { planCounts.lifetime = (planCounts.lifetime ?? 0) + 1; continue }
     if (state === "cancelled") cancelledInTerm++
     const plan = planOf(row) ?? "pro"
     planCounts[plan] = (planCounts[plan] ?? 0) + 1

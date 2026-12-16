@@ -1,3 +1,4 @@
+import { planOf, subscriptionState } from '@/lib/plans'
 import { cachedRoute, cachedValue, invalidateCached } from "@/lib/server-cache"
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
@@ -108,8 +109,23 @@ export async function GET(request: Request) {
       providers,
     }
 
+    // Plan for the people on this page: paid plan, whether it is in force, or Lifetime.
+    const pageUsers = matched.slice((page - 1) * perPage, page * perPage)
+    const ids = pageUsers.map((u) => u.id)
+    const [{ data: profs }, { data: life }] = await Promise.all([
+      supabase.from('profiles').select('id, subscription_type, subscription_plan, subscription_status, subscription_end_date').in('id', ids),
+      supabase.from('web_lifetime_members').select('user_id').in('user_id', ids),
+    ])
+    const lifetime = new Set((life ?? []).map((l: { user_id: string }) => l.user_id))
+    const planById = new Map((profs ?? []).map((pr) => [pr.id, pr]))
+    const withPlan = (u: AuthUser) => {
+      const pr = planById.get(u.id)
+      const state = lifetime.has(u.id) ? 'active' : pr ? subscriptionState(pr) : 'free'
+      return { ...slim(u), plan: lifetime.has(u.id) ? 'lifetime' : state === 'free' ? null : planOf(pr ?? {}), plan_state: state }
+    }
+
     return NextResponse.json({
-      rows: matched.slice((page - 1) * perPage, page * perPage).map(slim),
+      rows: pageUsers.map(withPlan),
       total: matched.length,
       page,
       perPage,

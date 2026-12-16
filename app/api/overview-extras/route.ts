@@ -23,16 +23,19 @@ const region = (r: string | null) => (r === "IN" ? "IN" : "INTL")
 const planOf = (p: string | null) => (["starter", "pro", "ultra"].includes(p ?? "") ? (p as "starter" | "pro" | "ultra") : "other")
 
 async function revenue(db: Db) {
-  type P = { subscription_plan: string | null; pricing_region: string | null; billing_period: string | null; subscription_start_date: string | null; subscription_status: string | null }
+  type P = { id: string; subscription_plan: string | null; pricing_region: string | null; billing_period: string | null; subscription_start_date: string | null; subscription_status: string | null }
   const rows: P[] = []
   for (let from = 0; from < 50_000; from += 1000) {
     const { data, error } = await db.from("profiles")
-      .select("subscription_plan, pricing_region, billing_period, subscription_start_date, subscription_status")
+      .select("id, subscription_plan, pricing_region, billing_period, subscription_start_date, subscription_status")
       .eq("subscription_type", "premium").order("id").range(from, from + 999)
     if (error) throw new Error(error.message)
     rows.push(...((data ?? []) as P[]))
     if (!data || data.length < 1000) break
   }
+  // Lifetime members look like active Ultra here; they pay once, so no plan and no MRR.
+  const { data: life } = await db.from("web_lifetime_members").select("user_id")
+  const lifetime = new Set(((life ?? []) as { user_id: string }[]).map((l) => l.user_id))
   const today = startOfTodayIst().getTime()
   const week = Date.now() - 7 * 86_400_000
   const blank = () => ({ starter: 0, pro: 0, ultra: 0, other: 0, IN: 0, INTL: 0, total: 0 })
@@ -41,7 +44,7 @@ async function revenue(db: Db) {
   const todayRev = { inr: 0, usd: 0 }, weekRev = { inr: 0, usd: 0 }
   for (const r of rows) {
     if (r.subscription_status === "cancelled") { cancelled++; continue }
-    const plan = planOf(r.subscription_plan), reg = region(r.pricing_region)
+    const plan = lifetime.has(r.id) ? "other" : planOf(r.subscription_plan), reg = region(r.pricing_region)
     const bump = (b: ReturnType<typeof blank>) => { b[plan]++; b[reg]++; b.total++ }
     bump(active)
     const t = r.subscription_start_date ? Date.parse(r.subscription_start_date) : 0

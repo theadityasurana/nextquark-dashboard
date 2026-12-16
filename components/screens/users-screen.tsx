@@ -35,6 +35,8 @@ interface SupabaseAuthUser {
   confirmed: boolean
   banned: boolean
   provider: string
+  plan?: string | null
+  plan_state?: string
 }
 
 const fetcher = async (url: string) => {
@@ -220,6 +222,7 @@ export function UsersScreen() {
               { label: "Verified", className: "w-24" },
               { label: "Last sign in", className: "w-28 text-right" },
               { label: "Joined", className: "w-28 text-right" },
+              { label: "Plan", className: "w-28" },
               { label: "Plan group", className: "w-32" },
               { label: "Actions", className: "w-[190px]" },
               { label: "", className: "w-4" },
@@ -261,6 +264,13 @@ export function UsersScreen() {
                     </span>
                     <span className="hidden w-28 text-right text-xs tabular-nums text-muted-foreground md:block" title={formatDate(user.last_sign_in_at)}>{relative(user.last_sign_in_at)}</span>
                     <span className="hidden w-28 text-right text-xs tabular-nums text-muted-foreground md:block" title={formatDate(user.created_at)}>{relative(user.created_at)}</span>
+                    <span className="w-28">
+                      {user.plan
+                        ? <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium capitalize ${user.plan_state === "lapsed" || user.plan_state === "cancelled" ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}>
+                            {user.plan}{user.plan !== "lifetime" && user.plan_state === "lapsed" ? " · expired" : user.plan !== "lifetime" && user.plan_state === "cancelled" ? " · cancelled" : ""}
+                          </span>
+                        : <span className="text-[11px] text-muted-foreground">Free</span>}
+                    </span>
                     <span className="w-32"><GroupBadge group={groups[user.id]} /></span>
                     <span className="w-[190px]"><UserAdminActions userId={user.id} email={user.email} onDeleted={() => refreshAuth()} /></span>
                     <ChevronRight className="hidden h-4 w-4 text-muted-foreground/50 group-hover:text-foreground md:block" />
