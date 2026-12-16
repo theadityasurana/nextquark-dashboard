@@ -41,16 +41,14 @@ const TEMPLATES: { category: string; items: { title: string; body: string; scree
   {
     category: "Premium & Promotions",
     items: [
-      // Real plans (same copy as the website push templates).
-      { title: "Let Iris apply for you, from ₹199", body: "Try Premium for 14 days: 30 applications sent for you while you sleep. Cancel anytime.", screen: "/premium" },
-      { title: "75 applications a month for ₹499", body: "Iris fills and submits the forms for you. Pick a plan and get your evenings back.", screen: "/premium" },
-      { title: "Out of free swipes?", body: "Premium keeps you applying: Iris sends applications for you every day.", screen: "/premium" },
-      { title: "Special Offer Just for You", body: "Upgrade to Premium today and get 30% off. Limited time only!", screen: "/premium" },
-      { title: "Go Premium — Unlock Everything", body: "Auto-apply, priority matching, and more. Try Premium free for 7 days.", screen: "/premium" },
-      { title: "Flash Sale: 50% Off Premium", body: "Today only — upgrade to Premium at half price. Offer ends at midnight!", screen: "/premium" },
-      { title: "Premium Members Get Hired Faster", body: "Premium users get 4x more interviews. Upgrade now and get ahead.", screen: "/premium" },
-      { title: "Student Discount Available", body: "Are you a student? Get Premium at 60% off with your college email.", screen: "/premium" },
-      { title: "Your Free Trial is Waiting", body: "You haven't tried Premium yet. Start your free 7-day trial — no card needed.", screen: "/premium" },
+      // Plans and prices as on the Iris website (the Trial, Lifetime and top-ups are website-only, so they are not here).
+      { title: "75 applications a month for ₹499", body: "Starter: Iris fills and submits the forms for you. Pick a plan and get your evenings back.", screen: "/premium" },
+      { title: "200 applications a month for ₹999", body: "Pro, our most popular plan: 200 auto-applications and 10 interview practice sessions every month.", screen: "/premium" },
+      { title: "500 applications a month for ₹2,199", body: "Ultra is built for a serious job hunt: 500 applications sent for you every month.", screen: "/premium" },
+      { title: "Pay for 3 months, pay less per application", body: "Quarterly plans: Starter ₹1,199, Pro ₹2,399, Ultra ₹5,999 for three months of credits at once.", screen: "/premium" },
+      { title: "Applications from about ₹4 each", body: "On a 3-month plan, Iris applies to jobs for you from roughly ₹4 per application.", screen: "/premium" },
+      { title: "Out of free applications?", body: "Free accounts get 10 applications a month. Upgrade and Iris keeps applying for you every day.", screen: "/premium" },
+      { title: "Let Iris do the applying", body: "Plans start at ₹499 a month. Iris sends your applications while you focus on interviews.", screen: "/premium" },
     ],
   },
   {
@@ -93,8 +91,8 @@ const NOTIFICATION_TYPES = [
   {
     id: "promotion",
     label: "Promotion",
-    title: "Special Offer Just for You",
-    body: "Upgrade to Premium today and get 30% off. Limited time only!",
+    title: "Let Iris apply for you",
+    body: "Plans start at ₹499 a month: 75 applications sent for you. Pick yours.",
   },
   {
     id: "reminder",
@@ -406,7 +404,7 @@ export function NotificationsScreen() {
               >
                 <CardTitle className="text-sm font-semibold">Templates</CardTitle>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-muted-foreground">35 templates across 5 categories</span>
+                  <span className="text-[11px] text-muted-foreground">{TEMPLATES.reduce((n, c) => n + c.items.length, 0)} templates across {TEMPLATES.length} categories</span>
                   {templatesOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
                 </div>
               </button>
