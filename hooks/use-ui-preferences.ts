@@ -25,6 +25,10 @@ export interface UIPreferences {
    * null/absent = every ATS. Read in SQL by claim_applications through the
    * derived autoStartHosts / autoStartOther / autoStartAllHosts.
    */
+  /** Paying people's pending applications start before free ones (read in SQL; absent = on). */
+  priorityPaidFirst?: boolean
+  /** Then higher plans first: Ultra, Pro, Starter, Trial (read in SQL; absent = on). */
+  priorityHigherPlanFirst?: boolean
   autoStartAts?: string[] | null
   autoStartHosts?: string[]
   autoStartOther?: boolean
@@ -43,6 +47,8 @@ const DEFAULTS: UIPreferences = {
   maxConcurrent: 3,
   retriesEnabled: true,
   maxAttempts: 3,
+  priorityPaidFirst: true,
+  priorityHigherPlanFirst: true,
   chartRange: '24h',
   companyRange: '24h',
   agentRange: '24h',

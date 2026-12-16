@@ -10,10 +10,38 @@ import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/components/ui/use-toast"
 import { Switch } from "@/components/ui/switch"
+import { useUIPreferences } from "@/hooks/use-ui-preferences"
 import { Textarea } from "@/components/ui/textarea"
 import { Eye, EyeOff, Save, Zap, Globe } from "lucide-react"
 import { AppConfigToggle } from "@/components/unified-feed-toggle"
 import { KernelKeysPanel } from "@/components/kernel-keys-panel"
+
+function QueuePriorityCard() {
+  const { prefs, setPrefs, loaded } = useUIPreferences()
+  const rows = [
+    { key: "priorityPaidFirst" as const, title: "Paying people first", desc: "Applications from people on a paid plan start before everyone else's pending applications." },
+    { key: "priorityHigherPlanFirst" as const, title: "Higher plans first", desc: "Among paying people, Ultra goes before Pro, Pro before Starter, Starter before Trial." },
+  ]
+  return (
+    <Card className="bg-card border-border">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-medium">Queue priority</CardTitle>
+        <p className="text-xs text-muted-foreground">Decides which pending application starts next when browsers are limited. Running applications are never interrupted. Inside the same plan, people still take turns.</p>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {rows.map((r) => (
+          <div key={r.key} className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">{r.title}</p>
+              <p className="text-xs text-muted-foreground">{r.desc}</p>
+            </div>
+            <Switch checked={prefs[r.key] !== false} disabled={!loaded} onCheckedChange={(v) => setPrefs({ [r.key]: v })} />
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
 
 export function SettingsScreen() {
   const [geminiApiKey, setGeminiApiKey] = useState("")
@@ -164,6 +192,8 @@ export function SettingsScreen() {
           initialUpdatedAt={appConfig['show_location_on_card']?.updated_at ?? null}
         />
       )}
+
+      <QueuePriorityCard />
 
       {/* Kernel key pool: rotated automatically, replaces swapping KERNEL_API_KEY in Vercel */}
       <KernelKeysPanel />
