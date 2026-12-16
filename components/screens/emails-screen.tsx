@@ -383,9 +383,32 @@ export function EmailsScreen() {
     setLoading(false)
   }
 
+  // Searching covers the whole mailbox (the server reads all of it), not just the page on screen.
   const q = emailQuery.trim().toLowerCase()
+  const [searchResults, setSearchResults] = useState<InboundLog[] | null>(null)
+  const [searchInfo, setSearchInfo] = useState<{ scanned: number; complete: boolean } | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [searchPage, setSearchPage] = useState(1)
+  useEffect(() => {
+    setSearchPage(1)
+    if (!q) { setSearchResults(null); setSearchInfo(null); return }
+    let cancelled = false
+    setSearching(true)
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/email/inbound-logs?q=${encodeURIComponent(q)}`)
+        const data = await res.json()
+        if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Search failed')
+        if (cancelled) return
+        setSearchResults(data.logs || [])
+        setSearchInfo({ scanned: data.scanned ?? 0, complete: !!data.complete })
+      } catch (e) { if (!cancelled) toast.error((e as Error).message) } finally { if (!cancelled) setSearching(false) }
+    }, 400)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [q])
+  const searchTotalPages = Math.max(1, Math.ceil((searchResults?.length ?? 0) / LOG_PAGE_SIZE))
   const shownLogs = q
-    ? inboundLogs.filter((l) => [l.from_email, l.proxy_address, l.subject].some((v) => (v ?? "").toLowerCase().includes(q)))
+    ? (searchResults ?? []).slice((searchPage - 1) * LOG_PAGE_SIZE, searchPage * LOG_PAGE_SIZE)
     : inboundLogs
 
   return (
@@ -420,7 +443,7 @@ export function EmailsScreen() {
             <TableBody>
               {shownLogs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">{q ? "No emails match your search" : "No inbound emails yet"}</TableCell>
+                  <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">{q ? (searching ? "Searching every email…" : "No emails match your search") : "No inbound emails yet"}</TableCell>
                 </TableRow>
               ) : shownLogs.map((log) => (
                 <TableRow key={log.id}>
@@ -433,12 +456,21 @@ export function EmailsScreen() {
             </TableBody>
           </Table>
         </CardContent>
-        <Pagination
-          page={logPage}
-          totalPages={logHasMore ? logPage + 1 : logPage}
-          onPage={(p) => fetchInboundLogs(p)}
-          summary={q ? `${shownLogs.length} of ${inboundLogs.length} on this page match` : `Showing ${(logPage - 1) * LOG_PAGE_SIZE + 1}–${(logPage - 1) * LOG_PAGE_SIZE + inboundLogs.length}`}
-        />
+        {q ? (
+          <Pagination
+            page={searchPage}
+            totalPages={searchTotalPages}
+            onPage={setSearchPage}
+            summary={searching ? "Searching every email…" : `${(searchResults?.length ?? 0).toLocaleString()} match${searchResults?.length === 1 ? "" : "es"} across ${(searchInfo?.scanned ?? 0).toLocaleString()} emails${searchInfo && !searchInfo.complete ? " (the most recent ones only)" : ""}`}
+          />
+        ) : (
+          <Pagination
+            page={logPage}
+            totalPages={logHasMore ? logPage + 1 : logPage}
+            onPage={(p) => fetchInboundLogs(p)}
+            summary={`Showing ${(logPage - 1) * LOG_PAGE_SIZE + 1}–${(logPage - 1) * LOG_PAGE_SIZE + inboundLogs.length}`}
+          />
+        )}
       </Card>
     </div>
   )
