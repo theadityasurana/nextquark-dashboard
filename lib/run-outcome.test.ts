@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest"
 import { classifyLiveness, classifyResume, decideRunAction, greenhouseBoardCandidates, greenhousePosting, resolveDirectApplyUrl } from "./run-outcome"
 
+describe("decideRunAction: key billing block with retries off", () => {
+  it("still puts the application back, spending no try", () => {
+    const r = decideRunAction({ error: "Organization plan needs payment method - read access is available but write operations are blocked" }, 1, 1)
+    expect(r).toMatchObject({ kind: "retry", countsAsAttempt: false })
+  })
+})
+
 describe("decideRunAction: Kernel out of credits", () => {
   it("puts the application back without spending a try", () => {
     for (const error of ["Kernel: missing credits", "Insufficient credits on this account", "402 Payment Required"]) {

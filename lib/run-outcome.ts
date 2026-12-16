@@ -28,7 +28,14 @@ const INFRA_RE = /plan needs payment method|write operations are blocked|invalid
 const RETRY_BACKOFF_SECONDS = 120
 const INFRA_BACKOFF_SECONDS = 300
 
+/** Our Kernel key ran out of credit: nothing was wrong with the application, so it is always put back. */
+const KEY_BILLING_RE = /plan needs payment method|write operations are blocked|(missing|insufficient|out of|run out of) (kernel )?credits?|payment required/i
+
 export function decideRunAction(result: RunResultLike, attempt: number, maxAttempts: number): RunAction {
+  // Even with retries off: a key that ran dry is not the posting's fault, and no try is spent.
+  if (!result.success && KEY_BILLING_RE.test(result.error || "") && !/clicked submit/i.test(result.error || "")) {
+    return { kind: "retry", backoffSeconds: INFRA_BACKOFF_SECONDS, countsAsAttempt: false }
+  }
   const action = decide(result, attempt, maxAttempts)
   // One attempt allowed means retries are off: whatever the reason (infrastructure
   // hiccup, bot check), a failed run ends in Failed instead of going back to Pending.

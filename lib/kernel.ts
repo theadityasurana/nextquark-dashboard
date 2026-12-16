@@ -1,5 +1,5 @@
 import { createAdminClient } from "./supabase/admin"
-import { pickActiveKey, clearPickedKey } from "./kernel-keys"
+import { pickActiveKey, clearPickedKey, markKeyBlocked, BILLING_BLOCK_RE } from "./kernel-keys"
 import axios from "axios"
 import Kernel, { ConflictError, RateLimitError, APIError } from "@onkernel/sdk"
 import { detectPortal, resolveApplyUrl } from "./portal-detector"
@@ -194,6 +194,19 @@ export async function getKernelApiKey(): Promise<string> {
   if (picked) return picked
   const { apiKey } = await getKeys()
   return apiKey
+}
+
+/**
+ * Kernel refused the key we run with because its credit is gone (writes blocked). Mark it
+ * spent right away so the next run uses the next key instead of failing the same way.
+ */
+export async function reportKernelBillingBlock(message: string): Promise<boolean> {
+  if (!BILLING_BLOCK_RE.test(message)) return false
+  const key = cachedKernelApiKey
+  if (!key) return false
+  await markKeyBlocked(key, message)
+  clearCachedKernelKey()
+  return true
 }
 
 export function clearCachedKernelKey() {
@@ -974,6 +987,7 @@ return { uploaded: false, method: 'none', error: lastErr.slice(0, 300) };
     if (applicationId) {
       await persistLog(applicationId, "warn", `Resume attach from buffer threw: ${err instanceof Error ? err.message : String(err)}`)
     }
+    await reportKernelBillingBlock(err instanceof Error ? err.message : String(err)).catch(() => {})
     return { uploaded: false, method: "none" }
   }
 }

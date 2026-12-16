@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { useQueueCount } from "@/hooks/use-queue-count"
+import { useOutreachBadge } from "@/hooks/use-outreach-badge"
 import { useTheme } from "@/components/theme-provider"
 import {
   LayoutDashboard, Zap, Users, Building2, Briefcase, Bot,
@@ -146,6 +147,7 @@ function SearchButton({ collapsed, onOpen }: { collapsed: boolean; onOpen: () =>
 function SidebarContent({ collapsed, onToggle, onSearch, onNavigate }: { collapsed: boolean; onToggle?: () => void; onSearch: () => void; onNavigate?: () => void }) {
   const pathname = usePathname()
   const pendingCount = useQueueCount()
+  const outreachCount = useOutreachBadge()
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground overflow-hidden">
@@ -185,7 +187,7 @@ function SidebarContent({ collapsed, onToggle, onSearch, onNavigate }: { collaps
                   item={item}
                   collapsed={collapsed}
                   active={isActivePath(pathname, item.href)}
-                  badge={item.href === "/queue" ? pendingCount : undefined}
+                  badge={item.href === "/queue" ? pendingCount : item.href === "/outreach" ? outreachCount : undefined}
                   onNavigate={onNavigate}
                 />
               ))}

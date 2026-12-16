@@ -6,6 +6,7 @@
  */
 
 import { fillJobApplication, type StreamCallback } from "@/lib/automation-provider"
+import { reportKernelBillingBlock } from "@/lib/kernel"
 import { resolvePhoneCountry, usablePhone } from "@/lib/phone-country"
 import { preflight, persistPreflight, recordRunOutcome } from "@/lib/preflight"
 import { finishTiming } from "@/lib/run-timing"
@@ -234,6 +235,7 @@ export async function runClaimedApplication(
     }
 
     const result = await fillJobApplication(applyUrl, { ...buildFormData(app), positiveAnswers: positive, forceResidential: /bot check|automated|spam/i.test(app.last_error || "") }, onStep, applicationId, app.user_id)
+    if (result.error) await reportKernelBillingBlock(result.error).catch(() => {})
     const action = decideRunAction(result, attempt, maxAttempts)
     if (DRY_RUN) return await finishDryRun(attempt - 1, action.kind, result.error)
 

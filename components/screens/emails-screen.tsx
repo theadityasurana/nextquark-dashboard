@@ -417,7 +417,12 @@ export function EmailsScreen() {
         <div className="mr-2 min-w-0">
           <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Emails</h1>
           <p className="text-[12px] text-muted-foreground">
-            Inbound mail received at proxy addresses (mostly OTP and verification codes) · page {logPage}, {inboundLogs.length} shown, newest first
+            Inbound mail received at proxy addresses (mostly OTP and verification codes) ·{' '}
+            {q
+              ? searching
+                ? 'searching every email…'
+                : <span className="font-semibold text-foreground">{(searchResults?.length ?? 0).toLocaleString()} {searchResults?.length === 1 ? 'email matches' : 'emails match'} “{emailQuery.trim()}”{searchInfo ? <span className="font-normal text-muted-foreground"> of {searchInfo.scanned.toLocaleString()}{searchInfo.complete ? '' : ' (most recent only)'}</span> : null}</span>
+              : <>page {logPage}, {inboundLogs.length} shown, newest first</>}
           </p>
         </div>
         <div className="relative w-full sm:w-80">

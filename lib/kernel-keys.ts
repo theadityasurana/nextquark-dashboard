@@ -69,8 +69,37 @@ export async function checkKernelKey(apiKey: string): Promise<UsageResult> {
   }
 }
 
+/**
+ * Kernel stops a key's writes ("Organization plan needs payment method") the moment its
+ * credit is spent, but /org/usage keeps showing the old balance for minutes. A key we saw
+ * refused that way is held as exhausted for this long, whatever the usage endpoint says.
+ */
+const BLOCK_HOLD_MS = 30 * 60_000
+const BLOCK_MARK = "Blocked by Kernel"
+export const BILLING_BLOCK_RE = /plan needs payment method|write operations are blocked/i
+
+const heldBlocked = (r: KernelKeyRow) =>
+  r.status === "exhausted" && !!r.last_error?.startsWith(BLOCK_MARK) && !!r.checked_at && Date.now() - new Date(r.checked_at).getTime() < BLOCK_HOLD_MS
+
+const blockedEnv = new Map<string, number>() // the Vercel key is not in the table: remembered here
+
+/** A run was refused for billing: mark that key spent now and make the next run pick another. */
+export async function markKeyBlocked(apiKey: string, message: string): Promise<void> {
+  blockedEnv.set(apiKey, Date.now() + BLOCK_HOLD_MS)
+  try {
+    await createAdminClient().from("kernel_api_keys").update({
+      status: "exhausted", remaining_usd: 0, checked_at: new Date().toISOString(),
+      last_error: `${BLOCK_MARK}: ${message.slice(0, 140)}`,
+    }).eq("api_key", apiKey)
+  } catch (err) {
+    console.warn("[kernel-keys] could not record a blocked key:", err instanceof Error ? err.message : err)
+  }
+  clearPickedKey()
+}
+
 /** Re-read one key from Kernel and store the result. */
 export async function refreshKeyRow(row: KernelKeyRow): Promise<KernelKeyRow> {
+  if (heldBlocked(row)) return row
   const usage = await checkKernelKey(row.api_key)
   // A network blip must not wipe what we last knew.
   const keep = usage.status === "unknown" && row.status !== "unknown"
@@ -126,6 +155,9 @@ export async function pickPoolKey(): Promise<string | null> {
 let primary: { key: string; at: number; usage: UsageResult } | null = null
 
 export async function primaryKeyUsage(key: string): Promise<UsageResult> {
+  if ((blockedEnv.get(key) ?? 0) > Date.now()) {
+    return { status: "exhausted", remaining_usd: 0, allowance_usd: null, gross_spend_usd: null, last_error: `${BLOCK_MARK}: needs a payment method` }
+  }
   if (primary && primary.key === key && Date.now() - primary.at < RECHECK_MS) return primary.usage
   const usage = await checkKernelKey(key)
   // A network blip must not demote a working key.
