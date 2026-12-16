@@ -34,6 +34,8 @@ export async function GET(request: Request) {
         : filter === "returning" ? isReturning(r)
         : filter === "international" ? r.international
         : !r.contacted)
+    // Universal switch from the page header: hide everyone already marked contacted, whatever the tab.
+    if (sp.get("uncontacted") === "1") rows = rows.filter((r) => !r.contacted)
     if (q) {
       const qd = q.replace(/\s/g, "")
       rows = rows.filter((r) => r.name.toLowerCase().includes(q) || (r.email ?? "").toLowerCase().includes(q) || (r.phone?.display ?? "").replace(/\s/g, "").includes(qd))

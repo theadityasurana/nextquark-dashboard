@@ -207,11 +207,15 @@ export function OutreachScreen() {
   const [drafting, setDrafting] = useState<Set<string>>(new Set())
   const [draftingAll, setDraftingAll] = useState(false)
   const [view, setView] = useState<"contacts" | "checkout">("contacts")
+  // One switch for the whole page (Contacts and Checkout); remembered in this browser.
+  const [uncontacted, setUncontactedState] = useState(false)
+  useEffect(() => { try { setUncontactedState(localStorage.getItem("outreach-uncontacted") === "1") } catch {} }, [])
+  const setUncontacted = (v: boolean) => { setUncontactedState(v); try { localStorage.setItem("outreach-uncontacted", v ? "1" : "0") } catch {}; if (v && filter === "done") setFilter("todo") }
 
   useEffect(() => { const t = setTimeout(() => setDebouncedQuery(query.trim()), 300); return () => clearTimeout(t) }, [query])
-  useEffect(() => { setPage(1) }, [days, filter, debouncedQuery])
+  useEffect(() => { setPage(1) }, [days, filter, debouncedQuery, uncontacted])
 
-  const key = `/api/outreach?days=${days || 99999}&filter=${filter}&page=${page}&limit=${PER_PAGE}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}`
+  const key = `/api/outreach?days=${days || 99999}&filter=${filter}&page=${page}&limit=${PER_PAGE}${uncontacted ? "&uncontacted=1" : ""}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}`
   const { data, error: loadError, isLoading, isValidating, mutate } = useSWR<OutreachResp>(key, outreachFetcher, { keepPreviousData: true, revalidateOnFocus: false })
   const rows = data?.rows ?? []
   const groups = useExperimentGroups(rows.map((r) => r.userId))
@@ -265,6 +269,14 @@ export function OutreachScreen() {
           <p className="text-[12px] text-muted-foreground">Personal notes to recent signups, plus returning users worth a direct pitch.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <button
+            type="button"
+            onClick={() => setUncontacted(!uncontacted)}
+            aria-pressed={uncontacted}
+            className={`h-8 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${uncontacted ? "bg-primary text-white" : "bg-secondary text-primary"}`}
+          >
+            Not contacted only
+          </button>
           <Segmented value={view} onChange={setView} options={[{ value: "contacts", label: "Contacts" }, { value: "checkout", label: "Checkout" }]} />
           {view === "contacts" && <Segmented value={String(days)} onChange={(v) => setDays(Number(v))} options={RANGES.map((d) => ({ value: String(d), label: d === 0 ? "All" : `${d}d` }))} />}
           {view === "contacts" && stats.missing > 0 && (
@@ -280,7 +292,7 @@ export function OutreachScreen() {
       </div>
 
       {view === "checkout" ? (
-        <CheckoutLeads />
+        <CheckoutLeads uncontactedOnly={uncontacted} />
       ) : (
       <>
       <div className="panel">

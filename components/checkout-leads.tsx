@@ -104,7 +104,7 @@ function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => 
   )
 }
 
-export function CheckoutLeads() {
+export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: boolean }) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<Resp>("/api/outreach/checkout", fetcher, { keepPreviousData: true, revalidateOnFocus: false })
   const [filter, setFilter] = useState<Filter>("unpaid")
   const [query, setQuery] = useState("")
@@ -121,8 +121,9 @@ export function CheckoutLeads() {
     const q = query.trim().toLowerCase()
     return leads
       .filter((l) => (filter === "all" ? true : filter === "paid" ? l.status === "paid" : l.status !== "paid"))
+      .filter((l) => !uncontactedOnly || !l.contacted)
       .filter((l) => !q || l.name.toLowerCase().includes(q) || (l.email ?? "").toLowerCase().includes(q) || (l.phone?.display ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, "")))
-  }, [leads, filter, query])
+  }, [leads, filter, query, uncontactedOnly])
 
   const toggle = async (userId: string, contacted: boolean) => {
     void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null } : l) }, { revalidate: false })
