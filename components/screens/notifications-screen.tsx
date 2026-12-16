@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { Bell, Users, CheckCircle, Loader2, Calendar, Smartphone, ChevronDown, ChevronUp, Search, X } from "lucide-react"
 import { toast } from "sonner"
+import { useApi } from "@/lib/api-cache"
 import { istString, istTimeString } from "@/lib/ist"
 import { PricePreview } from "@/components/price-preview"
 import { fillPrices } from "@/lib/regional-prices"
@@ -202,9 +203,6 @@ const ERROR_LABELS: Record<string, string> = {
 const errLabel = (k: string) => ERROR_LABELS[k] ?? k
 
 export function NotificationsScreen() {
-  const [tokenCount, setTokenCount] = useState<number | null>(null)
-  const [recentNotifs, setRecentNotifs] = useState<RecentNotification[]>([])
-  const [recentLoading, setRecentLoading] = useState(true)
 
   // Form state
   const [notifType, setNotifType] = useState("announcement")
@@ -212,7 +210,6 @@ export function NotificationsScreen() {
   const [body, setBody] = useState(NOTIFICATION_TYPES[0].body)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [audience, setAudience] = useState<Audience>("all")
-  const [audienceCounts, setAudienceCounts] = useState<{ all: number; free: number; premium: number } | null>(null)
   const [targetUserId, setTargetUserId] = useState("")
   const [targetUserInfo, setTargetUserInfo] = useState<{ id: string; full_name: string; email: string } | null>(null)
   const [userSearchQuery, setUserSearchQuery] = useState("")
@@ -238,23 +235,13 @@ export function NotificationsScreen() {
 
   const userLookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    fetchRecentNotifs()
-  }, [])
-
-  async function fetchRecentNotifs() {
-    setRecentLoading(true)
-    try {
-      const res = await fetch("/api/app-push", { cache: "no-store" })
-      const data = await res.json()
-      setRecentNotifs(Array.isArray(data?.recent) ? data.recent : [])
-      if (typeof data?.tokenCount === "number") setTokenCount(data.tokenCount)
-      if (data?.audiences) setAudienceCounts(data.audiences)
-    } catch {
-      setRecentNotifs([])
-    }
-    setRecentLoading(false)
-  }
+  // Through the shared cache: opening this tab again paints the last send history at once, then updates it.
+  const { data: pushData, isLoading: recentLoading, refresh: fetchRecentNotifs } = useApi<{
+    recent?: RecentNotification[]; tokenCount?: number; audiences?: { all: number; free: number; premium: number }
+  }>("/api/app-push")
+  const recentNotifs: RecentNotification[] = Array.isArray(pushData?.recent) ? pushData!.recent! : []
+  const tokenCount: number | null = typeof pushData?.tokenCount === "number" ? pushData.tokenCount : null
+  const audienceCounts = pushData?.audiences ?? null
 
   function handleTemplateSelect(tpl: { title: string; body: string; screen?: string }) {
     setTitle(tpl.title.slice(0, 100))

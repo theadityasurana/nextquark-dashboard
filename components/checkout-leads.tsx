@@ -127,6 +127,7 @@ export function CheckoutLeads() {
   const toggle = async (userId: string, contacted: boolean) => {
     void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null } : l) }, { revalidate: false })
     await fetch("/api/outreach", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, contacted }) })
+    window.dispatchEvent(new Event("outreach-badge-refresh"))
     void mutate()
   }
 

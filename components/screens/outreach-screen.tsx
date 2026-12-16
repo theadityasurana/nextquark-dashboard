@@ -230,6 +230,7 @@ export function OutreachScreen() {
     } : prev, { revalidate: false })
     const res = await fetch("/api/outreach", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, ...fields }) })
     if (!res.ok) setActionError("Couldn't save that change — refreshed from the server.")
+    window.dispatchEvent(new Event("outreach-badge-refresh")) // sidebar number
     void mutate()
   }
 

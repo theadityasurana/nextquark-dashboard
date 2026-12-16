@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Mail, Save, RefreshCw, Send, Info, Search } from "lucide-react"
 import { toast } from "sonner"
+import { useApi } from "@/lib/api-cache"
 import { PageHeader, Pagination, underlineTabsList, underlineTabsTrigger } from "@/components/ui/dashboard"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 
@@ -191,8 +192,6 @@ interface MilestoneUser {
 }
 
 export function EmailsScreen() {
-  const [templates, setTemplates] = useState<EmailTemplate[]>([])
-  const [inboundLogs, setInboundLogs] = useState<InboundLog[]>([])
   const [emailQuery, setEmailQuery] = useState('')
   const [selectedTemplate, setSelectedTemplate] = useState<EmailTemplate | null>(null)
   const [loading, setLoading] = useState(false)
@@ -220,43 +219,33 @@ export function EmailsScreen() {
     }
   }
 
+  // Both lists come through the shared cache (lib/api-cache): opening this tab again paints the last
+  // data at once, then updates it. Kept in memory only, not localStorage: it holds verification codes.
+  const { data: tplData, refresh: fetchTemplates } = useApi<EmailTemplate[]>('/api/email/templates')
+  const templates: EmailTemplate[] = Array.isArray(tplData) ? tplData : []
   useEffect(() => {
-    fetchTemplates()
-    fetchInboundLogs(1, [])
-  }, [])
+    if (!selectedTemplate && templates.length > 0) setSelectedTemplate(templates[0])
+  }, [tplData])
 
-  const fetchTemplates = async () => {
-    const res = await fetch('/api/email/templates')
-    const data = await res.json()
-    setTemplates(Array.isArray(data) ? data : [])
-    if (data.length > 0) setSelectedTemplate(data[0])
-  }
-
-  // Resend pages by cursor: cursors[i] is the id the page after page i starts from.
+  // Resend pages by cursor: logCursors[i] is the id the page after page i starts from.
   const LOG_PAGE_SIZE = 50
   const [logPage, setLogPage] = useState(1)
   const [logCursors, setLogCursors] = useState<string[]>([])
-  const [logHasMore, setLogHasMore] = useState(false)
-  const [logsLoading, setLogsLoading] = useState(false)
-
-  const fetchInboundLogs = async (page = 1, cursors: string[] = logCursors) => {
-    setLogsLoading(true)
-    try {
-      const after = page > 1 ? cursors[page - 2] : ''
-      const res = await fetch(`/api/email/inbound-logs?limit=${LOG_PAGE_SIZE}${after ? `&after=${encodeURIComponent(after)}` : ''}`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to load emails')
-      const logs: InboundLog[] = data.logs || []
-      setInboundLogs(logs)
-      setLogHasMore(!!data.has_more)
-      setLogPage(page)
-      if (logs.length) {
-        const next = [...cursors]
-        next[page - 1] = logs[logs.length - 1].id
-        setLogCursors(next)
-      }
-    } catch (e) { toast.error((e as Error).message) } finally { setLogsLoading(false) }
+  const after = logPage > 1 ? logCursors[logPage - 2] : ''
+  const { data: logData, isLoading: logsFirstLoad, isUpdating: logsUpdating, refresh: refreshLogs } = useApi<{ logs: InboundLog[]; has_more?: boolean }>(
+    `/api/email/inbound-logs?limit=${LOG_PAGE_SIZE}${after ? `&after=${encodeURIComponent(after)}` : ''}`,
+  )
+  const inboundLogs: InboundLog[] = logData?.logs ?? []
+  const logHasMore = !!logData?.has_more
+  const logsLoading = logsFirstLoad || logsUpdating
+  const goToLogPage = (p: number) => {
+    if (p > logPage && inboundLogs.length) {
+      const last = inboundLogs[inboundLogs.length - 1].id
+      setLogCursors((c) => { const n = [...c]; n[logPage - 1] = last; return n })
+    }
+    setLogPage(p)
   }
+  const reloadLogs = () => { setLogPage(1); setLogCursors([]); void refreshLogs() }
 
   const fetchIncompleteProfiles = async () => {
     setProfileReminderLoading(true)
@@ -385,27 +374,21 @@ export function EmailsScreen() {
 
   // Searching covers the whole mailbox (the server reads all of it), not just the page on screen.
   const q = emailQuery.trim().toLowerCase()
-  const [searchResults, setSearchResults] = useState<InboundLog[] | null>(null)
-  const [searchInfo, setSearchInfo] = useState<{ scanned: number; complete: boolean } | null>(null)
-  const [searching, setSearching] = useState(false)
-  const [searchPage, setSearchPage] = useState(1)
+  const [debouncedQ, setDebouncedQ] = useState('')
   useEffect(() => {
-    setSearchPage(1)
-    if (!q) { setSearchResults(null); setSearchInfo(null); return }
-    let cancelled = false
-    setSearching(true)
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/email/inbound-logs?q=${encodeURIComponent(q)}`)
-        const data = await res.json()
-        if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Search failed')
-        if (cancelled) return
-        setSearchResults(data.logs || [])
-        setSearchInfo({ scanned: data.scanned ?? 0, complete: !!data.complete })
-      } catch (e) { if (!cancelled) toast.error((e as Error).message) } finally { if (!cancelled) setSearching(false) }
-    }, 400)
-    return () => { cancelled = true; clearTimeout(t) }
+    const t = setTimeout(() => setDebouncedQ(q), 400)
+    return () => clearTimeout(t)
   }, [q])
+  const [searchPage, setSearchPage] = useState(1)
+  useEffect(() => { setSearchPage(1) }, [debouncedQ])
+  const { data: searchData, isLoading: searchFirst, isSwitching: searchSwitching, error: searchError } = useApi<{ logs: InboundLog[]; scanned: number; complete: boolean }>(
+    debouncedQ ? `/api/email/inbound-logs?q=${encodeURIComponent(debouncedQ)}` : null,
+  )
+  useEffect(() => { if (searchError) toast.error(searchError.message) }, [searchError])
+  const searchResults: InboundLog[] | null = q && searchData ? searchData.logs : null
+  const searchInfo = q && searchData ? { scanned: searchData.scanned ?? 0, complete: !!searchData.complete } : null
+  // Typing, or the answer for this query has not arrived yet.
+  const searching = !!q && (q !== debouncedQ || searchFirst || searchSwitching)
   const searchTotalPages = Math.max(1, Math.ceil((searchResults?.length ?? 0) / LOG_PAGE_SIZE))
   const shownLogs = q
     ? (searchResults ?? []).slice((searchPage - 1) * LOG_PAGE_SIZE, searchPage * LOG_PAGE_SIZE)
@@ -429,7 +412,7 @@ export function EmailsScreen() {
           <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={emailQuery} onChange={(e) => setEmailQuery(e.target.value)} placeholder="Search sender, proxy address or subject…" className="h-8 bg-card pl-9 text-[13px]" />
         </div>
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 sm:ml-auto" onClick={() => fetchInboundLogs(1, [])} disabled={logsLoading}>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 sm:ml-auto" onClick={reloadLogs} disabled={logsLoading}>
           <RefreshCw className={`h-3.5 w-3.5 ${logsLoading ? 'animate-spin' : ''}`} /> Refresh
         </Button>
       </div>
@@ -472,7 +455,7 @@ export function EmailsScreen() {
           <Pagination
             page={logPage}
             totalPages={logHasMore ? logPage + 1 : logPage}
-            onPage={(p) => fetchInboundLogs(p)}
+            onPage={goToLogPage}
             summary={`Showing ${(logPage - 1) * LOG_PAGE_SIZE + 1}–${(logPage - 1) * LOG_PAGE_SIZE + inboundLogs.length}`}
           />
         )}

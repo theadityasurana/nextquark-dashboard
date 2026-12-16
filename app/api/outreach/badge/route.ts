@@ -12,7 +12,7 @@ const INTL_DAYS = 30
 
 /**
  * GET /api/outreach/badge → the number on "Sales & Outreach" in the sidebar:
- *   people who reached checkout and did not pay  +  international signups not contacted yet.
+ *   people who reached checkout, did not pay and are not marked contacted  +  international signups not marked contacted.
  * One person in both lists counts once. Shares the Outreach screens' caches, so it adds no load.
  */
 export async function GET() {
@@ -22,7 +22,7 @@ export async function GET() {
       cachedValue("checkout-leads", 60_000, () => loadCheckoutLeads(db)),
       cachedValue(`outreach:${INTL_DAYS}`, 60_000, () => loadOutreachRows(db, INTL_DAYS), { staleWhileRevalidate: true }),
     ])
-    const unpaid = new Set(leads.filter((l) => l.status !== "paid").map((l) => l.userId))
+    const unpaid = new Set(leads.filter((l) => l.status !== "paid" && !l.contacted).map((l) => l.userId))
     const intl = new Set(rows.filter((r) => r.international && !r.contacted).map((r) => r.userId))
     const both = new Set([...unpaid, ...intl])
     return NextResponse.json({ total: both.size, checkoutNotPaid: unpaid.size, internationalNotContacted: intl.size })
