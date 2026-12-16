@@ -26,6 +26,10 @@ export interface UIPreferences {
    * derived autoStartHosts / autoStartOther / autoStartAllHosts.
    */
   /** Paying people's pending applications start before free ones (read in SQL; absent = on). */
+  /** Someone who just paid goes before everything else (read in SQL; absent = on). */
+  priorityNewPayerFirst?: boolean
+  /** How long after the first payment someone counts as new (hours, default 24). */
+  priorityNewPayerHours?: number
   priorityPaidFirst?: boolean
   /** Then higher plans first: Ultra, Pro, Starter, Trial (read in SQL; absent = on). */
   priorityHigherPlanFirst?: boolean
@@ -47,6 +51,8 @@ const DEFAULTS: UIPreferences = {
   maxConcurrent: 3,
   retriesEnabled: true,
   maxAttempts: 3,
+  priorityNewPayerFirst: true,
+  priorityNewPayerHours: 24,
   priorityPaidFirst: true,
   priorityHigherPlanFirst: true,
   chartRange: '24h',

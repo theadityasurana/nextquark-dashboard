@@ -19,6 +19,7 @@ import { KernelKeysPanel } from "@/components/kernel-keys-panel"
 function QueuePriorityCard() {
   const { prefs, setPrefs, loaded } = useUIPreferences()
   const rows = [
+    { key: "priorityNewPayerFirst" as const, title: "People who just paid, first of all", desc: "Someone who has just paid is served before everyone else, whatever their plan. The most recent payer goes first." },
     { key: "priorityPaidFirst" as const, title: "Paying people first", desc: "Applications from people on a paid plan start before everyone else's pending applications." },
     { key: "priorityHigherPlanFirst" as const, title: "Higher plans first", desc: "Among paying people, Ultra goes before Pro, Pro before Starter, Starter before Trial." },
   ]
@@ -38,6 +39,18 @@ function QueuePriorityCard() {
             <Switch checked={prefs[r.key] !== false} disabled={!loaded} onCheckedChange={(v) => setPrefs({ [r.key]: v })} />
           </div>
         ))}
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium">"Just paid" lasts for</p>
+            <p className="text-xs text-muted-foreground">Hours after the first payment (or Lifetime purchase) that count as new.</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Input type="number" min={1} max={168} className="h-8 w-20" disabled={!loaded}
+              value={prefs.priorityNewPayerHours ?? 24}
+              onChange={(e) => setPrefs({ priorityNewPayerHours: Math.min(168, Math.max(1, Number(e.target.value) || 24)) })} />
+            <span className="text-xs text-muted-foreground">hours</span>
+          </div>
+        </div>
       </CardContent>
     </Card>
   )
