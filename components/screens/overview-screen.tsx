@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { SystemHealthPanel } from "@/components/system-health-panel"
+import { OverviewExtras } from "@/components/overview-extras"
 import { ActiveUsersIndicator } from "@/components/active-users-indicator"
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { useState } from "react"
@@ -214,6 +215,8 @@ export function OverviewScreen() {
           </div>
 
           <SystemHealthPanel />
+
+          <OverviewExtras />
 
           {/* Recent applications + top companies */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
