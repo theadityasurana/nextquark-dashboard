@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { startOfTodayIst } from "@/lib/ist"
+import { loadLedger } from "@/lib/revenue"
 
 export const dynamic = "force-dynamic"
 
@@ -49,13 +50,20 @@ async function revenue(db: Db) {
     if (plan !== "other") {
       const monthly = r.billing_period === "quarterly" ? QUARTERLY[reg][plan] / 3 : MONTHLY[reg][plan]
       if (reg === "IN") mrrInr += monthly; else mrrUsd += monthly
-      // What a new subscriber pays up front (a quarterly plan pays three months at once).
-      const first = r.billing_period === "quarterly" ? QUARTERLY[reg][plan] : MONTHLY[reg][plan]
-      const add = (b: { inr: number; usd: number }) => { if (reg === "IN") b.inr += first; else b.usd += first }
+    }
+  }
+  // Money actually collected (Dodo, Razorpay, app stores), from the payment ledger, not list prices.
+  // Lifetime and one-off payments never show up in profiles, so the ledger is the only true source.
+  try {
+    const { charges } = await loadLedger(db)
+    for (const c of charges) {
+      if (c.estimated) continue
+      const t = Date.parse(c.at)
+      const add = (b: { inr: number; usd: number }) => { if (c.currency === "INR") b.inr += c.amount; else b.usd += c.grossUSD }
       if (t >= today) add(todayRev)
       if (t >= week) add(weekRev)
     }
-  }
+  } catch {}
   const round = (b: { inr: number; usd: number }) => ({ inr: Math.round(b.inr), usd: Math.round(b.usd * 100) / 100 })
   return { newToday, newWeek, active, cancelled, mrrInr: Math.round(mrrInr), mrrUsd: Math.round(mrrUsd), todayRev: round(todayRev), weekRev: round(weekRev) }
 }
