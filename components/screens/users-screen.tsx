@@ -149,57 +149,61 @@ export function UsersScreen() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Users"
-        description="Everyone who has signed up for Iris, from Supabase Authentication."
-        actions={
-          <>
-            {activeTab === "auth" && (
-              <Button variant="outline" size="sm" className="gap-2" onClick={() => refreshAuth()}>
-                <RefreshCw className={`h-3.5 w-3.5 ${authLoading ? "animate-spin" : ""}`} /> Refresh
-              </Button>
-            )}
-            <Button variant="outline" size="sm" className="gap-2" onClick={exportCsv}>
-              <Download className="h-3.5 w-3.5" /> Export CSV
-            </Button>
-          </>
-        }
-      />
-
-      <KpiGrid>
-        <StatCard label="Total users" value={all.length} icon={UserIcon} delta={newToday > 0 ? `+${newToday} today` : undefined} deltaTone="positive" footnote="registered accounts" />
-        <StatCard label="New this week" value={new7d} icon={Calendar}
-          delta={growth === null ? undefined : `${growth >= 0 ? "+" : ""}${growth}% vs last week`}
-          deltaTone={growth === null ? "neutral" : growth >= 0 ? "positive" : "negative"}
-          footnote={`${prev7d.toLocaleString()} the week before`} />
-        <StatCard label="Active this week" value={active7d} icon={Clock}
-          footnote={`${all.length ? Math.round((active7d / all.length) * 100) : 0}% signed in within 7 days`}>
-          <Meter value={active7d} max={Math.max(1, all.length)} />
-        </StatCard>
-        <div className="panel flex flex-col p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-muted-foreground">Sign-up method</span>
-            <Shield className="h-4 w-4 text-muted-foreground/70" />
-          </div>
-          <div className="mt-4 flex h-2 w-full overflow-hidden rounded-full bg-muted">
-            {providers.map(([name, n], i) => (
-              <div key={name} className={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} style={{ width: `${(n / Math.max(1, all.length)) * 100}%` }} />
-            ))}
-          </div>
-          <div className="mt-4 space-y-1.5">
-            {providers.slice(0, 3).map(([name, n], i) => (
-              <div key={name} className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2 capitalize text-muted-foreground"><span className={`h-2 w-2 rounded-sm ${PROVIDER_COLORS[i % PROVIDER_COLORS.length]}`} />{name}</span>
-                <span className="num font-medium">{n.toLocaleString()} <span className="text-muted-foreground">· {Math.round((n / Math.max(1, all.length)) * 100)}%</span></span>
-              </div>
-            ))}
-          </div>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Users</h1>
+          <p className="text-[12px] text-muted-foreground">Everyone who has signed up for Iris, from Supabase Authentication.</p>
         </div>
-      </KpiGrid>
+        <div className="flex items-center gap-2">
+          {activeTab === "auth" && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => refreshAuth()}>
+              <RefreshCw className={`h-3.5 w-3.5 ${authLoading ? "animate-spin" : ""}`} /> Refresh
+            </Button>
+          )}
+          <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={exportCsv}>
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </Button>
+        </div>
+      </div>
 
       <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
+        <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <span className="text-[11.5px] font-medium text-muted-foreground">Total users</span>
+            <span className="num text-[22px] font-semibold leading-tight">{all.length.toLocaleString()}</span>
+            <span className="truncate text-[11px] text-muted-foreground">{newToday > 0 ? <span className="text-success">+{newToday} today</span> : "registered accounts"}</span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <span className="text-[11.5px] font-medium text-muted-foreground">New this week</span>
+            <span className="num text-[22px] font-semibold leading-tight">{new7d.toLocaleString()}</span>
+            <span className="truncate text-[11px] text-muted-foreground">
+              {growth === null ? "" : <span className={growth >= 0 ? "text-success" : "text-destructive"}>{growth >= 0 ? "+" : ""}{growth}% </span>}vs {prev7d.toLocaleString()} last week
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <span className="text-[11.5px] font-medium text-muted-foreground">Active this week</span>
+            <span className="num text-[22px] font-semibold leading-tight">{active7d.toLocaleString()}</span>
+            <span className="truncate text-[11px] text-muted-foreground">{all.length ? Math.round((active7d / all.length) * 100) : 0}% signed in within 7 days</span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
+            <span className="text-[11.5px] font-medium text-muted-foreground">Sign-up method</span>
+            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              {providers.map(([name, n], i) => (
+                <div key={name} className={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} style={{ width: `${(n / Math.max(1, all.length)) * 100}%` }} />
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+              {providers.slice(0, 3).map(([name, n], i) => (
+                <span key={name} className="flex items-center gap-1 capitalize"><span className={`h-1.5 w-1.5 rounded-sm ${PROVIDER_COLORS[i % PROVIDER_COLORS.length]}`} />{name} <span className="num text-foreground">{Math.round((n / Math.max(1, all.length)) * 100)}%</span></span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <Segmented
             value={activeTab}
             onChange={(v) => { setActiveTab(v); setAuthPage(1) }}
@@ -232,13 +236,13 @@ export function UsersScreen() {
             ) : authUsers.length === 0 ? (
               <EmptyState icon={UserIcon} title="No users found" description={searchQuery ? "Try a different search." : "Users appear here once they sign up."} />
             ) : (
-              <div className={`divide-y divide-border transition-opacity ${authValidating && usersResp ? "opacity-60" : ""}`}>
+              <div className={`max-h-[calc(100vh-17rem)] min-h-[280px] divide-y divide-border overflow-y-auto overscroll-contain transition-opacity ${authValidating && usersResp ? "opacity-60" : ""}`}>
                 {pagedAuthUsers.map((user) => (
                   <div
                     key={user.id}
                     role="button"
                     tabIndex={0}
-                    className="group flex w-full cursor-pointer flex-col gap-1.5 px-5 py-3 text-left transition-colors hover:bg-muted/40 md:flex-row md:items-center md:gap-4"
+                    className="group flex w-full cursor-pointer flex-col gap-1.5 px-4 py-2 text-left transition-colors hover:bg-muted/40 md:flex-row md:items-center md:gap-4"
                     onClick={() => setSelectedAuthUser(user)}
                     onKeyDown={(e) => { if (e.key === "Enter") setSelectedAuthUser(user) }}
                   >
@@ -287,13 +291,13 @@ export function UsersScreen() {
             {filteredMockUsers.length === 0 ? (
               <EmptyState icon={UserIcon} title="No profiles found" />
             ) : (
-              <div className="divide-y divide-border">
+              <div className="max-h-[calc(100vh-17rem)] min-h-[280px] divide-y divide-border overflow-y-auto overscroll-contain">
                 {filteredMockUsers.map((user) => {
                   const rate = user.totalApps > 0 ? Math.round((user.successfulApps / user.totalApps) * 100) : 0
                   return (
                     <button
                       key={user.id}
-                      className="group flex w-full flex-col gap-1.5 px-5 py-3 text-left transition-colors hover:bg-muted/40 md:flex-row md:items-center md:gap-4"
+                      className="group flex w-full flex-col gap-1.5 px-4 py-2 text-left transition-colors hover:bg-muted/40 md:flex-row md:items-center md:gap-4"
                       onClick={() => setSelectedUser(user)}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3">

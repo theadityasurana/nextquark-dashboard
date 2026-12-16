@@ -2,7 +2,7 @@
 
 import { useApi } from "@/lib/api-cache"
 import {
-  PageHeader, Panel, PanelHeader, Section, StatCard, KpiGrid, EmptyState, ChartSkeleton, Segmented,
+  Panel, PanelHeader, EmptyState, ChartSkeleton, Segmented,
   chartTooltip, axisTick, gridStroke,
 } from "@/components/ui/dashboard"
 import { Button } from "@/components/ui/button"
@@ -143,16 +143,53 @@ const logTime = (v: unknown) => {
   return /[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : `${v.replace(" ", "T")}Z`
 }
 
+// ─── Compact layout pieces (one divided strip instead of separate big cards) ──
+
+function KpiGrid({ children, cols = 4 }: { children: React.ReactNode; cols?: 4 | 5 }) {
+  return (
+    <Panel>
+      <div className={cn("grid grid-cols-2 divide-border sm:grid-cols-3 lg:divide-x", cols === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4")}>{children}</div>
+    </Panel>
+  )
+}
+
+function StatCard({ label, value, delta, deltaTone, footnote }: {
+  label: string; icon?: React.ElementType; value: React.ReactNode; delta?: string; deltaTone?: "negative" | "neutral" | "positive"; footnote?: React.ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 border-b border-border px-4 py-3 last:border-b-0 sm:border-b-0">
+      <span className="truncate text-[11.5px] font-medium text-muted-foreground">{label}</span>
+      <div className="flex items-baseline gap-2">
+        <span className="num text-[22px] font-semibold leading-tight">{typeof value === "number" ? value.toLocaleString() : value}</span>
+        {delta && <span className={cn("truncate text-[11px] font-medium", deltaTone === "negative" ? "text-destructive" : deltaTone === "positive" ? "text-success" : "text-muted-foreground")}>{delta}</span>}
+      </div>
+      {footnote && <span className="line-clamp-2 text-[11px] text-muted-foreground">{footnote}</span>}
+    </div>
+  )
+}
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5 pt-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2">
+        <h2 className="text-[14px] font-semibold tracking-tight">{title}</h2>
+        {description && <p className="text-[12px] text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 // ─── Small pieces ────────────────────────────────────────────────────────────
 
 function Table({ head, children, empty }: { head: string[]; children: React.ReactNode; empty?: string | false }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="max-h-[320px] overflow-auto overscroll-contain">
       <table className="w-full text-[13px]">
-        <thead>
+        <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur">
           <tr className="border-b border-border">
             {head.map((h, i) => (
-              <th key={h} className={cn("eyebrow whitespace-nowrap px-4 py-2 font-semibold", i === 0 ? "text-left" : "text-right")}>{h}</th>
+              <th key={h} className={cn("eyebrow whitespace-nowrap px-3 py-1.5 font-semibold", i === 0 ? "text-left" : "text-right")}>{h}</th>
             ))}
           </tr>
         </thead>
@@ -163,7 +200,7 @@ function Table({ head, children, empty }: { head: string[]; children: React.Reac
   )
 }
 const Td = ({ children, first, className }: { children: React.ReactNode; first?: boolean; className?: string }) => (
-  <td className={cn("px-4 py-2.5 align-top", first ? "text-left" : "num whitespace-nowrap text-right", className)}>{children}</td>
+  <td className={cn("px-3 py-1.5 align-top", first ? "text-left" : "num whitespace-nowrap text-right", className)}>{children}</td>
 )
 
 function LogError({ result }: { result: LogResult | undefined }) {
@@ -195,21 +232,20 @@ export function DowntimeScreen() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        eyebrow="System"
-        title="Downtime impact"
-        description={`How many people Supabase, Auth and Postgres problems affected in ${range.long}.`}
-        actions={
-          <>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Downtime impact</h1>
+          <p className="text-[12px] text-muted-foreground">How many people Supabase, Auth and Postgres problems affected in {range.long}.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Segmented value={rangeValue} onChange={(v) => setRangeValue(v as RangeValue)} options={RANGES.map((r) => ({ value: r.value, label: r.label }))} />
-          <Button variant="outline" size="sm" onClick={refresh} disabled={isUpdating}>
-            <RefreshCw className={cn("h-4 w-4", isUpdating && "animate-spin")} />
+          <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={refresh} disabled={isUpdating}>
+            <RefreshCw className={cn("h-3.5 w-3.5", isUpdating && "animate-spin")} />
             Refresh
           </Button>
-          </>
-        }
-      />
+        </div>
+      </div>
 
       {error && <p className="text-sm text-destructive">Couldn&apos;t load: {error.message}</p>}
       {isSwitching && <p className="text-[13px] text-muted-foreground">Loading {range.long}…</p>}
@@ -264,8 +300,8 @@ export function DowntimeScreen() {
         </KpiGrid>
 
         <Panel>
-          <PanelHeader title={range.minutes >= 60 ? "Reports per hour" : `Reports per ${range.minutes} minutes`} description={`People per IST ${range.minutes >= 60 ? "hour" : `${range.minutes}-minute slot`}, ${range.long}`} />
-          <div className="h-[240px] px-2 pb-4">
+          <PanelHeader dense title={range.minutes >= 60 ? "Reports per hour" : `Reports per ${range.minutes} minutes`} description={`People per IST ${range.minutes >= 60 ? "hour" : `${range.minutes}-minute slot`}, ${range.long}`} />
+          <div className="h-[200px] px-2 pb-3 pt-2">
             {isLoading ? <ChartSkeleton className="h-full" /> : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={exp?.timeline ?? []} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
@@ -283,9 +319,9 @@ export function DowntimeScreen() {
           </div>
         </Panel>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           <Panel>
-            <PanelHeader title="Where it happened" description="Screen or sign-in method, outage-related only" />
+            <PanelHeader dense title="Where it happened" description="Screen or sign-in method, outage-related only" />
             <Table head={["Where", "What", "People", "Events"]} empty={!exp?.by_surface.length && `Nothing reported in ${range.long}.`}>
               {exp?.by_surface.map((r) => (
                 <tr key={`${r.kind}-${r.surface}`}>
@@ -298,7 +334,7 @@ export function DowntimeScreen() {
             </Table>
           </Panel>
           <Panel>
-            <PanelHeader title="Why" description="Every report, including the ones not counted above" />
+            <PanelHeader dense title="Why" description="Every report, including the ones not counted above" />
             <Table head={["Cause", "What", "People", "Events"]} empty={!exp?.by_cause.length && `Nothing reported in ${range.long}.`}>
               {exp?.by_cause.map((r) => (
                 <tr key={`${r.kind}-${r.cause}`} className={cn((r.cause === "user_error" || r.cause === "network") && "text-muted-foreground")}>
@@ -313,7 +349,7 @@ export function DowntimeScreen() {
         </div>
 
         <Panel>
-          <PanelHeader title="Top errors people hit" description="Grouped by message, most people first" />
+          <PanelHeader dense title="Top errors people hit" description="Grouped by message, most people first" />
           <Table head={["Error", "Service", "Status", "People", "Events", "Last"]} empty={!exp?.top_errors.length && `No outage-related errors in ${range.long}.`}>
             {exp?.top_errors.map((r, i) => (
               <tr key={i}>
@@ -333,7 +369,7 @@ export function DowntimeScreen() {
 
         {!!exp?.by_platform.length && (
           <Panel>
-            <PanelHeader title="By platform and version" />
+            <PanelHeader dense title="By platform and version" />
             <div className="flex flex-wrap gap-2 px-4 pb-4">
               {exp.by_platform.map((p) => (
                 <Badge key={`${p.platform}-${p.app_version}`} variant="secondary" className="text-[12px]">
@@ -423,8 +459,8 @@ function LogImpact({ logs, loading, app, range, lastHour }: { logs: (Record<LogN
       <LogError result={logs?.impact} />
 
       <Panel>
-        <PanelHeader title={range.minutes >= 60 ? "People affected per hour" : `People affected per ${range.minutes} minutes`} description={`${range.long[0].toUpperCase()}${range.long.slice(1)}, IST${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
-        <div className="h-[260px] px-2 pb-4">
+        <PanelHeader dense title={range.minutes >= 60 ? "People affected per hour" : `People affected per ${range.minutes} minutes`} description={`${range.long[0].toUpperCase()}${range.long.slice(1)}, IST${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
+        <div className="h-[200px] px-2 pb-3 pt-2">
           {loading ? <ChartSkeleton className="h-full" /> : timeline.length === 0 ? (
             <p className="flex h-full items-center justify-center text-[13px] text-muted-foreground">Nobody affected in {range.long}.</p>
           ) : (
@@ -487,7 +523,7 @@ function SupabaseLogs({ logs, loading, range, lastHour }: { logs: (Record<LogNam
       </KpiGrid>
 
       <Panel>
-        <PanelHeader title="By service" description={`Users = distinct signed-in accounts; IPs include signed-out people${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
+        <PanelHeader dense title="By service" description={`Users = distinct signed-in accounts; IPs include signed-out people${logs?.fetchedAt ? ` · read ${ago(logs.fetchedAt)}` : ""}`} />
         <Table head={range.hours === 1 ? ["Service", "Requests", "5xx", "429", "Users", "IPs"] : ["Service", "Requests", `5xx · ${range.short}`, "5xx · 1h", "429", `Users · ${range.short}`, "Users · 1h", `IPs · ${range.short}`, "IPs · 1h"]}
           empty={!loading && !services.length && "No requests logged."}>
           {services.map((r) => {
@@ -511,8 +547,8 @@ function SupabaseLogs({ logs, loading, range, lastHour }: { logs: (Record<LogNam
       </Panel>
 
       <Panel>
-        <PanelHeader title={range.minutes >= 60 ? "Failed requests per hour" : `Failed requests per ${range.minutes} minutes`} description={`5xx and 429, by service, ${range.long}, IST`} />
-        <div className="h-[220px] px-2 pb-4">
+        <PanelHeader dense title={range.minutes >= 60 ? "Failed requests per hour" : `Failed requests per ${range.minutes} minutes`} description={`5xx and 429, by service, ${range.long}, IST`} />
+        <div className="h-[200px] px-2 pb-3 pt-2">
           {loading ? <ChartSkeleton className="h-full" /> : timeline.length === 0 ? (
             <p className="flex h-full items-center justify-center text-[13px] text-muted-foreground">No failed requests in {range.long}.</p>
           ) : (
@@ -534,7 +570,7 @@ function SupabaseLogs({ logs, loading, range, lastHour }: { logs: (Record<LogNam
       </Panel>
 
       <Panel>
-        <PanelHeader title="Failing endpoints" />
+        <PanelHeader dense title="Failing endpoints" />
         <Table head={["Endpoint", "Status", "Count", "Users", "Last"]} empty={!loading && logs?.paths.ok && !rowsOf(logs.paths).length && "None."}>
           {rowsOf(logs?.paths).map((r, i) => (
             <tr key={i}>
@@ -549,9 +585,9 @@ function SupabaseLogs({ logs, loading, range, lastHour }: { logs: (Record<LogNam
         <LogError result={logs?.paths} />
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         <Panel>
-          <PanelHeader title="Auth errors" description="From the Auth server's own log" />
+          <PanelHeader dense title="Auth errors" description="From the Auth server's own log" />
           <Table head={range.hours === 1 ? ["Message", "Status", "Count"] : ["Message", "Status", range.short, "1h"]} empty={!loading && logs?.auth.ok && !rowsOf(logs.auth).length && "None."}>
             {rowsOf(logs?.auth).map((r, i) => (
               <tr key={i}>
@@ -568,7 +604,7 @@ function SupabaseLogs({ logs, loading, range, lastHour }: { logs: (Record<LogNam
           <LogError result={logs?.auth} />
         </Panel>
         <Panel>
-          <PanelHeader title="Postgres errors" description="ERROR, FATAL and PANIC lines" />
+          <PanelHeader dense title="Postgres errors" description="ERROR, FATAL and PANIC lines" />
           <Table head={range.hours === 1 ? ["Message", "Level", "Count"] : ["Message", "Level", range.short, "1h"]} empty={!loading && logs?.postgres.ok && !rowsOf(logs.postgres).length && "None."}>
             {rowsOf(logs?.postgres).map((r, i) => (
               <tr key={i}>

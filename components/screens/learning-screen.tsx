@@ -1,7 +1,7 @@
 "use client"
 
 import { useApi } from "@/lib/api-cache"
-import { PageHeader, Panel, PanelHeader, Section, MiniStat } from "@/components/ui/dashboard"
+import { Panel, PanelHeader } from "@/components/ui/dashboard"
 import { useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -53,12 +53,12 @@ interface LearningData {
 function Ranked({ title, rows, empty }: { title: string; rows: Array<{ label: string; detail?: string; count: number }>; empty: string }) {
   const max = Math.max(1, ...rows.map((r) => r.count))
   return (
-    <Panel>
-      <PanelHeader title={title} description={rows.length ? `${rows.length} distinct` : undefined} />
+    <Panel className="flex h-[260px] flex-col">
+      <PanelHeader dense title={title} description={rows.length ? `${rows.length} distinct` : undefined} />
       {rows.length === 0 ? (
-        <p className="px-5 py-6 text-sm text-muted-foreground">{empty}</p>
+        <p className="px-4 py-5 text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <div className="flex flex-col gap-3 px-5 py-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-4 py-3">
           {rows.map((r) => (
             <div key={`${r.label}-${r.detail ?? ""}`} className="flex flex-col gap-1.5">
               <div className="flex items-start justify-between gap-3 text-[13px]">
@@ -79,8 +79,32 @@ function Ranked({ title, rows, empty }: { title: string; rows: Array<{ label: st
   )
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
-  return <MiniStat label={label} value={value} hint={hint} />
+function Strip({ items }: { items: { label: string; value: string | number; hint?: string }[] }) {
+  return (
+    <Panel>
+      <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
+        {items.map((k) => (
+          <div key={k.label} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <span className="text-[11.5px] font-medium text-muted-foreground">{k.label}</span>
+            <span className="num text-[22px] font-semibold leading-tight">{typeof k.value === "number" ? k.value.toLocaleString() : k.value}</span>
+            {k.hint && <span className="truncate text-[11px] text-muted-foreground">{k.hint}</span>}
+          </div>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+function Block({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className="text-[14px] font-semibold tracking-tight">{title}</h2>
+        {description && <p className="text-[12px] text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  )
 }
 
 export function LearningScreen() {
@@ -91,16 +115,16 @@ export function LearningScreen() {
   const retiredSkills = data?.domains.reduce((n, d) => n + d.retired, 0) ?? 0
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Learning"
-        description="What the system taught itself from real runs: site lessons, remembered answers, and what to fix next."
-        actions={
-          <Button variant="outline" size="sm" className="gap-2" onClick={load} disabled={loading}>
-            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> Refresh
-          </Button>
-        }
-      />
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Learning</h1>
+          <p className="text-[12px] text-muted-foreground">What the system taught itself from real runs: site lessons, remembered answers, and what to fix next.</p>
+        </div>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={load} disabled={loading}>
+          <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> Refresh
+        </Button>
+      </div>
 
       {loading && !data && (
         <div className="flex flex-col gap-4">
@@ -130,35 +154,23 @@ export function LearningScreen() {
         </Card>
       )}
 
-      <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-        <Stat label="Site lessons" value={totalSkills} hint={`${retiredSkills} retired after failing`} />
-        <Stat label="Sites covered" value={data?.domains.length ?? 0} />
-        <Stat label="Answers remembered" value={data?.answerStats.total ?? 0} />
-        <Stat
-          label="Answers reused"
-          value={data?.answerStats.reusedTotal ?? 0}
-          hint="each one saved a model call"
-        />
-      </div>
+      <Strip items={[
+        { label: "Site lessons", value: totalSkills, hint: `${retiredSkills} retired after failing` },
+        { label: "Sites covered", value: data?.domains.length ?? 0 },
+        { label: "Answers remembered", value: data?.answerStats.total ?? 0 },
+        { label: "Answers reused", value: data?.answerStats.reusedTotal ?? 0, hint: "each one saved a model call" },
+      ]} />
 
       {/* ─── What is going wrong, ranked by how many applications it touched ─── */}
       {data?.health && (
-        <Section title="What to fix next" description="Problems from the last 7 days, counted per application">
-          <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-            <Stat label="Completed (all time)" value={data.health.queue.completed ?? 0} hint={`${data.health.queue.pending ?? 0} still pending`} />
-            <Stat label="Failed (all time)" value={data.health.queue.failed ?? 0} hint={`${data.health.queue.blocked ?? 0} blocked`} />
-            <Stat
-              label="Runs with refills"
-              value={`${data.health.refills.runsWithRefills}/${data.health.refills.runsMeasured}`}
-              hint={`${data.health.refills.extraWrites} wasted writes`}
-            />
-            <Stat
-              label="Removed"
-              value={Object.values(data.health.removedReasons).reduce((n, v) => n + v, 0)}
-              hint="dead links, non-applications, no résumé"
-            />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
+        <Block title="What to fix next" description="Problems from the last 7 days, counted per application">
+          <Strip items={[
+            { label: "Completed (all time)", value: data.health.queue.completed ?? 0, hint: `${data.health.queue.pending ?? 0} still pending` },
+            { label: "Failed (all time)", value: data.health.queue.failed ?? 0, hint: `${data.health.queue.blocked ?? 0} blocked` },
+            { label: "Runs with refills", value: `${data.health.refills.runsWithRefills}/${data.health.refills.runsMeasured}`, hint: `${data.health.refills.extraWrites} wasted writes` },
+            { label: "Removed", value: Object.values(data.health.removedReasons).reduce((n, v) => n + v, 0), hint: "dead links, non-applications, no résumé" },
+          ]} />
+          <div className="grid gap-3 md:grid-cols-2">
             <Ranked
               title="Fields that could not be filled"
               rows={data.health.fieldFailures.map((f) => ({ label: f.field, detail: f.reason, count: f.applications }))}
@@ -180,19 +192,20 @@ export function LearningScreen() {
               empty="None recorded."
             />
           </div>
-        </Section>
+        </Block>
       )}
 
       {/* ─── Site knowledge ─── */}
-      <Section title="Site knowledge" description="Lessons distilled per site after runs complete, newest version first">
+      <Block title="Site knowledge" description="Lessons distilled per site after runs complete, newest version first">
         {data?.domains.length === 0 && !loading && (
           <Card><CardContent className="p-4 text-sm text-muted-foreground">
             No site lessons yet. One is distilled after a run completes, so this fills in as applications go out.
           </CardContent></Card>
         )}
+        <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
         {data?.domains.map((d) => (
-          <Card key={d.domain}>
-            <CardContent className="p-4 space-y-3">
+          <Card key={d.domain} className="gap-0 py-0">
+            <CardContent className="space-y-2 p-3">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <span className="font-mono text-sm">{d.domain}</span>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -242,36 +255,37 @@ export function LearningScreen() {
             </CardContent>
           </Card>
         ))}
-      </Section>
+        </div>
+      </Block>
 
       {/* ─── Outcome evidence ─── */}
-      <Section title="Outcomes by site" description="Attempts, submissions and the most common blocker per site">
+      <Block title="Outcomes by site" description="Attempts, submissions and the most common blocker per site">
         <Card className="gap-0 py-0">
-          <CardContent className="p-0 overflow-x-auto">
+          <CardContent className="max-h-[340px] overflow-auto overscroll-contain p-0">
             <table className="w-full text-sm">
-              <thead className="border-b border-border text-[12px] uppercase text-muted-foreground">
+              <thead className="sticky top-0 z-10 border-b border-border bg-card/95 text-[11px] uppercase tracking-wide text-muted-foreground backdrop-blur">
                 <tr>
-                  <th className="text-left font-medium p-3">Site</th>
-                  <th className="text-right font-medium p-3">Attempts</th>
-                  <th className="text-right font-medium p-3">Submitted</th>
-                  <th className="text-right font-medium p-3">Avg</th>
-                  <th className="text-left font-medium p-3">Most common blocker</th>
+                  <th className="text-left font-medium px-3 py-2">Site</th>
+                  <th className="text-right font-medium px-3 py-2">Attempts</th>
+                  <th className="text-right font-medium px-3 py-2">Submitted</th>
+                  <th className="text-right font-medium px-3 py-2">Avg</th>
+                  <th className="text-left font-medium px-3 py-2">Most common blocker</th>
                 </tr>
               </thead>
               <tbody>
                 {data?.outcomes.map((o) => (
                   <tr key={o.domain} className="border-b border-border last:border-0 hover:bg-muted/40">
-                    <td className="p-3 font-mono text-xs">{o.domain}</td>
-                    <td className="p-3 text-right tabular-nums">{o.attempts}</td>
-                    <td className="p-3 text-right tabular-nums">
+                    <td className="px-3 py-2 font-mono text-xs">{o.domain}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{o.attempts}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
                       <span className={cn(o.successRate >= 50 ? "text-chart-2" : o.successRate === 0 ? "text-destructive" : "text-warning")}>
                         {o.submitted} ({o.successRate}%)
                       </span>
                     </td>
-                    <td className="p-3 text-right tabular-nums text-muted-foreground">
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
                       {o.avgSeconds != null ? `${o.avgSeconds}s` : "—"}
                     </td>
-                    <td className="p-3 text-xs text-muted-foreground">{o.topReason ?? "—"}</td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">{o.topReason ?? "—"}</td>
                   </tr>
                 ))}
                 {!data?.outcomes.length && (
@@ -281,30 +295,30 @@ export function LearningScreen() {
             </table>
           </CardContent>
         </Card>
-      </Section>
+      </Block>
 
       {/* ─── Answer bank ─── */}
-      <Section title="Most reused answers" description="Answers the system remembered and reused instead of asking a model">
+      <Block title="Most reused answers" description="Answers the system remembered and reused instead of asking a model">
         <Card className="gap-0 py-0">
-          <CardContent className="p-0 overflow-x-auto">
+          <CardContent className="max-h-[340px] overflow-auto overscroll-contain p-0">
             <table className="w-full text-sm">
-              <thead className="border-b border-border text-[12px] uppercase text-muted-foreground">
+              <thead className="sticky top-0 z-10 border-b border-border bg-card/95 text-[11px] uppercase tracking-wide text-muted-foreground backdrop-blur">
                 <tr>
-                  <th className="text-left font-medium p-3">Question</th>
-                  <th className="text-left font-medium p-3">Answer</th>
-                  <th className="text-left font-medium p-3">Scope</th>
-                  <th className="text-right font-medium p-3">Used</th>
+                  <th className="text-left font-medium px-3 py-2">Question</th>
+                  <th className="text-left font-medium px-3 py-2">Answer</th>
+                  <th className="text-left font-medium px-3 py-2">Scope</th>
+                  <th className="text-right font-medium px-3 py-2">Used</th>
                 </tr>
               </thead>
               <tbody>
                 {data?.answerStats.topReused.map((a, i) => (
                   <tr key={i} className="border-b border-border last:border-0 hover:bg-muted/40">
-                    <td className="p-3 max-w-md truncate" title={a.question}>{a.question}</td>
+                    <td className="px-3 py-2 max-w-md truncate" title={a.question}>{a.question}</td>
                     <td className={cn("p-3 max-w-xs truncate", a.isSensitive && "text-muted-foreground italic")} title={a.isSensitive ? "sensitive — hidden" : a.answer}>
                       {a.answer}
                     </td>
-                    <td className="p-3"><Badge variant="outline" className="text-xs">{a.scope}</Badge></td>
-                    <td className="p-3 text-right tabular-nums">{a.timesUsed}×</td>
+                    <td className="px-3 py-2"><Badge variant="outline" className="text-xs">{a.scope}</Badge></td>
+                    <td className="px-3 py-2 text-right tabular-nums">{a.timesUsed}×</td>
                   </tr>
                 ))}
                 {!data?.answerStats.topReused.length && (
@@ -314,34 +328,34 @@ export function LearningScreen() {
             </table>
           </CardContent>
         </Card>
-      </Section>
+      </Block>
 
       {/* ─── Recent runs ─── */}
-      <Section title="Recent runs" description="The runs these lessons came from">
+      <Block title="Recent runs" description="The runs these lessons came from">
         <Card className="gap-0 py-0">
-          <CardContent className="p-0 overflow-x-auto">
+          <CardContent className="max-h-[340px] overflow-auto overscroll-contain p-0">
             <table className="w-full text-sm">
-              <thead className="border-b border-border text-[12px] uppercase text-muted-foreground">
+              <thead className="sticky top-0 z-10 border-b border-border bg-card/95 text-[11px] uppercase tracking-wide text-muted-foreground backdrop-blur">
                 <tr>
-                  <th className="text-left font-medium p-3">Company</th>
-                  <th className="text-left font-medium p-3">Site</th>
-                  <th className="text-left font-medium p-3">Result</th>
-                  <th className="text-right font-medium p-3">Time</th>
-                  <th className="text-left font-medium p-3">Blocker</th>
+                  <th className="text-left font-medium px-3 py-2">Company</th>
+                  <th className="text-left font-medium px-3 py-2">Site</th>
+                  <th className="text-left font-medium px-3 py-2">Result</th>
+                  <th className="text-right font-medium px-3 py-2">Time</th>
+                  <th className="text-left font-medium px-3 py-2">Blocker</th>
                 </tr>
               </thead>
               <tbody>
                 {data?.recentRuns.map((r, i) => (
                   <tr key={i} className="border-b border-border last:border-0 hover:bg-muted/40">
-                    <td className="p-3">{r.company}</td>
-                    <td className="p-3 font-mono text-xs text-muted-foreground">{r.domain ?? "—"}</td>
-                    <td className="p-3">
+                    <td className="px-3 py-2">{r.company}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.domain ?? "—"}</td>
+                    <td className="px-3 py-2">
                       {r.submitted
                         ? <span className="text-chart-2 flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> submitted</span>
                         : <span className="text-destructive flex items-center gap-1"><XCircle className="h-3.5 w-3.5" /> blocked</span>}
                     </td>
-                    <td className="p-3 text-right tabular-nums text-muted-foreground">{r.seconds != null ? `${r.seconds}s` : "—"}</td>
-                    <td className="p-3 text-xs text-muted-foreground max-w-sm truncate" title={r.reason ?? ""}>{r.reason ?? "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{r.seconds != null ? `${r.seconds}s` : "—"}</td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground max-w-sm truncate" title={r.reason ?? ""}>{r.reason ?? "—"}</td>
                   </tr>
                 ))}
                 {!data?.recentRuns.length && (
@@ -351,7 +365,7 @@ export function LearningScreen() {
             </table>
           </CardContent>
         </Card>
-      </Section>
+      </Block>
     </div>
   )
 }
