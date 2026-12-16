@@ -165,6 +165,59 @@ export function SettingsScreen() {
         />
       )}
 
+      {/* Kernel key pool: rotated automatically, replaces swapping KERNEL_API_KEY in Vercel */}
+      <KernelKeysPanel />
+
+      {/* Kernel Settings */}
+      <Card className="bg-card border-border">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-medium">Kernel fallback key and OpenAI key</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+            Used only when the Kernel API keys list above has no usable key.{" "}
+            <a href="https://kernel.sh" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+              kernel.sh
+            </a>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Kernel API Key</Label>
+            <div className="flex gap-2">
+              <Input
+                type={showKernelKey ? "text" : "password"}
+                value={kernelApiKey}
+                onChange={(e) => setKernelApiKey(e.target.value)}
+                placeholder="sk_••••••••••••••••"
+                className="flex-1 bg-accent/30 border-border font-mono text-sm"
+              />
+              <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => setShowKernelKey(!showKernelKey)}>
+                {showKernelKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">
+              OpenAI API Key (fallback model) —{" "}
+              <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                platform.openai.com
+              </a>
+            </Label>
+            <div className="flex gap-2">
+              <Input
+                type={showOpenAiKey ? "text" : "password"}
+                value={openAiApiKey}
+                onChange={(e) => setOpenAiApiKey(e.target.value)}
+                placeholder="sk-••••••••••••••••"
+                className="flex-1 bg-accent/30 border-border font-mono text-sm"
+              />
+              <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => setShowOpenAiKey(!showOpenAiKey)}>
+                {showOpenAiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* LLM and CAPTCHA keys used by the Kernel runs */}
       <Card className="bg-card border-border">
         <CardHeader className="pb-3">
