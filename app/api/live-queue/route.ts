@@ -20,12 +20,28 @@ const STATUSES = ['pending', 'processing', 'completed', 'failed', 'awaiting_otp'
 const LIVE = ['processing', 'awaiting_otp', 'awaiting_captcha']
 
 /**
- * Status counts for the strip and tabs. Head-only count queries (no rows leave
- * Postgres), shared for a few seconds so a burst of realtime events from many
- * running applications doesn't turn into a burst of identical counts.
+ * Status counts for the strip and tabs.
+ *
+ * This used to be 14 separate count queries per refresh, and a refresh ran after
+ * every change to the table — which, with applications running, is many times a
+ * minute from every open tab. On the small database that load alone queued up
+ * the connections real users need. Now: one SQL function does every count in a
+ * single pass (scripts/109_queue_counts_rpc.sql), and the answer is shared for
+ * 12 seconds, served stale while one request refreshes it. If the function has
+ * not been created yet, the old queries run instead, so nothing breaks.
  */
+const COUNTS_TTL_MS = 12_000
+
 function queueCounts(supabase: ReturnType<typeof createAdminClient>, premiumOnly: boolean) {
-  return cachedValue(`queue-counts:${premiumOnly}`, 3_000, async () => {
+  return cachedValue(`queue-counts:${premiumOnly}`, COUNTS_TTL_MS, async () => {
+    const rpc = await supabase.rpc('queue_counts', { p_premium_only: premiumOnly })
+    if (!rpc.error && rpc.data && typeof rpc.data === 'object') {
+      const c = rpc.data as Record<string, number>
+      const counts: Record<string, number> = { all: c.all ?? 0, premium: c.premium ?? 0, on_hold: c.on_hold ?? 0, learning: c.learning ?? 0 }
+      STATUSES.forEach((st) => { counts[st] = c[st] ?? 0 })
+      counts.live = LIVE.reduce((n, st) => n + (counts[st] ?? 0), 0)
+      return { counts, freePending: c.freePending ?? 0, eligiblePending: c.eligible ?? 0 }
+    }
     const head = () => supabase.from('live_application_queue').select('id', { count: 'exact', head: true })
     const [all, premium, freePending, eligible, onHold, learning, ...byStatus] = await Promise.all([
       head(),
@@ -43,7 +59,7 @@ function queueCounts(supabase: ReturnType<typeof createAdminClient>, premiumOnly
     STATUSES.forEach((st, i) => { counts[st] = byStatus[i].count ?? 0 })
     counts.live = LIVE.reduce((n, st) => n + (counts[st] ?? 0), 0)
     return { counts, freePending: freePending.count ?? 0, eligiblePending: eligible.count ?? 0 }
-  })
+  }, { staleWhileRevalidate: true })
 }
 
 /**

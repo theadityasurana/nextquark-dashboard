@@ -301,7 +301,9 @@ export function QueueScreen() {
     let timer: ReturnType<typeof setTimeout> | null = null
     const schedule = () => {
       if (timer) return
-      timer = setTimeout(() => { timer = null; if (!document.hidden) refreshQueue() }, 1_500)
+      // A running application rewrites its row many times a minute; one refresh per 10s is plenty for a human
+      // and keeps this page from competing with real users for database connections.
+      timer = setTimeout(() => { timer = null; if (!document.hidden) refreshQueue() }, 10_000)
     }
 
     const channel = supabase
@@ -313,7 +315,7 @@ export function QueueScreen() {
       })
 
     // Safety net for dropped events: one page, only while the tab is visible.
-    const resync = setInterval(() => { if (!document.hidden) refreshQueue() }, 60_000)
+    const resync = setInterval(() => { if (!document.hidden) refreshQueue() }, 120_000)
 
     return () => {
       if (timer) clearTimeout(timer)
