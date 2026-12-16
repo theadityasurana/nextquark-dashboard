@@ -83,6 +83,16 @@ describe("nationalNumber", () => {
   })
 })
 
+describe("usablePhone stand-in length", () => {
+  it("sizes the made-up number to the country, so the form does not say too long", () => {
+    expect(usablePhone("7676676", "+233")).toHaveLength(9) // Ghana
+    expect(usablePhone("7676676", "+234")).toHaveLength(10) // Nigeria
+    expect(usablePhone("7676676", "+61")).toHaveLength(9) // Australia
+    expect(usablePhone("7676676", "+91")).toBe("9000000001")
+    expect(usablePhone("7676676", "+1")).toBe("2025550123")
+  })
+})
+
 describe("usablePhone", () => {
   it("keeps a real number exactly as written", () => {
     expect(usablePhone("9131852613", "+91")).toBe("9131852613")

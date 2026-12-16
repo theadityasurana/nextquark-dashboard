@@ -150,6 +150,16 @@ export function resolvePhoneCountry(userData: {
 const NATIONAL_LENGTH: Record<string, number> = { "91": 10, "1": 10, "65": 8, "971": 9 }
 
 /**
+ * National number length for a dial code, for the countries the forms we meet have a
+ * country dropdown for. A made-up number of the wrong length is rejected ("Phone number
+ * is too long"), so this is only used to size the stand-in; 10 when unknown.
+ */
+const STAND_IN_LENGTH: Record<string, number> = {
+  "91": 10, "1": 10, "44": 10, "61": 9, "49": 10, "33": 9, "31": 9, "353": 9, "65": 8, "971": 9, "48": 9,
+  "34": 9, "55": 11, "52": 10, "81": 10, "64": 9, "27": 9, "972": 9, "41": 9, "233": 9, "234": 10, "254": 9,
+}
+
+/**
  * The number without its dial code, for a phone box beside a country dropdown.
  *
  * A number may begin with its own dial digits: 9131852613 is an Indian mobile,
@@ -182,5 +192,8 @@ export function usablePhone(rawPhone: string | null | undefined, dial: string): 
   const raw = (rawPhone || "").trim()
   const national = nationalNumber(raw, dial)
   if (!isUnusablePhone(national)) return raw
-  return dial === "+91" ? "9000000001" : "2025550123"
+  if (dial === "+91") return "9000000001"
+  const code = dial.replace(/\D/g, "")
+  if (code === "1" || !STAND_IN_LENGTH[code]) return code === "1" || !code ? "2025550123" : "2055501234"
+  return "2055501234567".slice(0, STAND_IN_LENGTH[code])
 }

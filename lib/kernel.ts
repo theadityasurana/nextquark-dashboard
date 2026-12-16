@@ -5236,7 +5236,8 @@ return { url: page.url(), image: shot.toString('base64'), ...info };
     const r = (res.result as any) || {}
     let saved = "not saved"
     if (r.image) {
-      const dir = `${process.env.RUN_SCREENS_DIR || ".run-screens"}/${applicationId}`
+      // Vercel's filesystem is read-only except /tmp (".run-screens" failed with ENOENT there).
+      const dir = `${process.env.RUN_SCREENS_DIR || (process.env.VERCEL ? "/tmp/run-screens" : ".run-screens")}/${applicationId}`
       const { mkdir, writeFile } = await import("node:fs/promises")
       await mkdir(dir, { recursive: true })
       const file = `${dir}/${Date.now()}-${stage}.jpg`
