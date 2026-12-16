@@ -128,8 +128,13 @@ export async function GET(request: Request) {
     if (ids.length) {
       const { data: profs } = await supabase.from('profiles')
         .select('id, subscription_type, subscription_plan, subscription_status, subscription_end_date, billing_period').in('id', ids)
+      // Lifetime members are stored as an active Ultra profile; this table is the only marker.
+      const { data: life } = await supabase.from('web_lifetime_members').select('user_id').in('user_id', ids)
+      const lifetime = new Set((life ?? []).map((l: { user_id: string }) => l.user_id))
       for (const pr of profs ?? []) {
-        info.set(pr.id, { plan: planOf(pr), period: periodOf(pr), state: subscriptionState(pr), ends: pr.subscription_end_date ?? null })
+        info.set(pr.id, lifetime.has(pr.id)
+          ? { plan: 'lifetime', period: 'once', state: 'active', ends: null }
+          : { plan: planOf(pr), period: periodOf(pr), state: subscriptionState(pr), ends: pr.subscription_end_date ?? null })
       }
     }
     const withPlan = rows.map((r) => ({ ...r, plan_info: info.get(r.user_id) ?? null }))
