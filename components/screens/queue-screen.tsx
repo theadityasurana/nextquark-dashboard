@@ -24,9 +24,8 @@ import { stepLabel } from "@/lib/run-timeline"
 import { runCost, runSeconds, formatCost, KERNEL_RATES } from "@/lib/run-cost"
 import { useUIPreferences } from "@/hooks/use-ui-preferences"
 import { QUEUE_ATS } from "@/lib/queue-ats"
-import { PortalHealthStrip } from "@/components/portal-health-strip"
 import { PerformanceDialog } from "@/components/performance-dialog"
-import { PageHeader, Panel, PanelHeader, MiniStat, Toolbar, SearchField, TableHead, EmptyState, Pagination, Avatar, TableSkeleton } from "@/components/ui/dashboard"
+import { PageHeader, Panel, PanelHeader, Toolbar, SearchField, TableHead, EmptyState, Pagination, Avatar, TableSkeleton } from "@/components/ui/dashboard"
 import useSWR from "swr"
 
 type QueueResponse = {
@@ -404,15 +403,6 @@ export function QueueScreen() {
   // ─── Render ───────────────────────────────────────────────────────────────
 
   const freePending = queueResp?.freePending ?? 0
-  const statFilters: { label: string; value: number; dot?: string; tab: string }[] = [
-    { label: 'Total',      value: n('all'), tab: 'all' },
-    { label: 'Premium',    value: n('premium'),  dot: 'bg-warning',          tab: 'premium' },
-    { label: 'Pending',    value: n('pending'),      dot: 'bg-muted-foreground', tab: 'pending' },
-    { label: 'Processing', value: n('processing'),   dot: 'bg-chart-2',          tab: 'processing' },
-    { label: 'Completed',  value: n('completed'),    dot: 'bg-success',          tab: 'completed' },
-    { label: 'Failed',     value: n('failed'),       dot: 'bg-destructive',      tab: 'failed' },
-    { label: 'Blocked',    value: n('blocked'),      dot: 'bg-orange-500',       tab: 'blocked' },
-  ]
   const tabs: { value: string; label: string; count: number }[] = [
     { value: 'all', label: 'All', count: n('all') },
     { value: 'live', label: 'Live', count: liveCount },
@@ -474,13 +464,6 @@ export function QueueScreen() {
       />
 
       <KernelCreditsStat />
-
-      {/* Status counters double as filters */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {statFilters.map(s => (
-          <MiniStat key={s.label} label={s.label} value={s.value} dot={s.dot} active={activeTab === s.tab} onClick={() => selectTab(s.tab)} />
-        ))}
-      </div>
 
       {/* Dispatch controls — one slim toolbar */}
       <Panel className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-2.5 text-[13px]">
@@ -580,8 +563,6 @@ export function QueueScreen() {
           )}
         </div>
       </Panel>
-
-      <PortalHealthStrip />
 
       {/* Applications table */}
       <Panel>

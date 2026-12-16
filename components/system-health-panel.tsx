@@ -30,7 +30,7 @@ const statusConfig: Record<ServiceStatus, { color: string; dot: string; icon: Re
 // Last result in memory, so the card has something to show when you return to the tab.
 let lastHealth: HealthData | null = null
 
-export function SystemHealthPanel() {
+export function SystemHealthPanel({ variant = 'bar', className = '' }: { variant?: 'bar' | 'card'; className?: string }) {
   const [health, setHealth] = useState<HealthData | null>(lastHealth)
   const [loading, setLoading] = useState(!lastHealth)
 
@@ -67,6 +67,42 @@ export function SystemHealthPanel() {
 
   const overall = statusConfig[health.overallStatus]
   const label = health.overallStatus === 'healthy' ? 'All systems operational' : health.overallStatus === 'degraded' ? 'Degraded performance' : 'Service disruption'
+
+  if (variant === 'card') {
+    return (
+      <div className={`panel flex min-h-0 flex-col overflow-hidden ${className}`}>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="relative flex h-2 w-2 shrink-0">
+              {health.overallStatus === 'healthy' && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${overall.dot}`} />}
+              <span className={`relative inline-flex h-2 w-2 rounded-full ${overall.dot}`} />
+            </span>
+            <h3 className="truncate text-[13px] font-semibold tracking-[-0.01em]">System health</h3>
+          </div>
+          <span className="text-[11px] tabular-nums text-muted-foreground">{istTimeString(health.checkedAt, { hour: '2-digit', minute: '2-digit' }, 'en-US')}</span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+          <p className={`px-4 py-1 text-[12px] font-medium ${overall.color}`}>{label}</p>
+          {health.alerts.map((alert, i) => (
+            <p key={i} className="mx-3 my-1 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11.5px] text-destructive">{alert}</p>
+          ))}
+          {health.services.map((svc) => {
+            const cfg = statusConfig[svc.status]
+            return (
+              <div key={svc.name} className="flex items-center gap-3 px-4 py-1.5">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${cfg.dot}`} />
+                <span className="min-w-0 flex-1 truncate text-[12.5px]">{svc.name}</span>
+                <span className="text-[11.5px] tabular-nums text-muted-foreground">{svc.latencyMs}ms</span>
+              </div>
+            )
+          })}
+          {(health.errorStats.httpErrorRate > 0 || health.errorStats.authErrors > 0) && (
+            <p className="px-4 pt-1 text-[11px] text-muted-foreground">Last 15 min: error rate {health.errorStats.httpErrorRate}% · auth errors {health.errorStats.authErrors}</p>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="panel overflow-hidden">

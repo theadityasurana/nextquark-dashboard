@@ -42,7 +42,8 @@ const navGroups: { title: string; items: NavItem[] }[] = [
       { label: "Marketing",        href: "/marketing", icon: TrendingUp },
       { label: "Sales & Outreach", href: "/outreach",  icon: MessageCircle },
       { label: "Share & Earn",     href: "/earn",      icon: HandCoins },
-      { label: "Notifications and Emails", href: "/emails",    icon: Mail },
+      { label: "Emails",           href: "/emails",        icon: Mail },
+      { label: "Notifications",    href: "/notifications", icon: BellRing },
     ],
   },
   {
@@ -268,7 +269,7 @@ function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
           <CommandItem value="settings general" onSelect={() => go("/settings")}><Settings className="h-4 w-4" /> Settings</CommandItem>
           <CommandItem value="app control remote config" onSelect={() => go("/settings?tab=app-control")}><SlidersHorizontal className="h-4 w-4" /> App control</CommandItem>
           <CommandItem value="logs" onSelect={() => go("/settings?tab=logs")}><ScrollText className="h-4 w-4" /> Logs</CommandItem>
-          <CommandItem value="push notifications" onSelect={() => go("/emails?tab=notifications")}><BellRing className="h-4 w-4" /> Push notifications</CommandItem>
+          <CommandItem value="push notifications" onSelect={() => go("/notifications")}><BellRing className="h-4 w-4" /> Push notifications</CommandItem>
           <CommandItem value="toggle theme dark light" onSelect={() => { toggle(); onOpenChange(false) }}><Sun className="h-4 w-4" /> Toggle theme</CommandItem>
         </CommandGroup>
       </CommandList>

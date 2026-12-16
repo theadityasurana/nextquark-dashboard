@@ -1,14 +1,15 @@
 "use client"
 
 import Link from "next/link"
-import { AlertTriangle, BellRing, CircleDollarSign, ShieldAlert, WifiOff } from "lucide-react"
+import { AlertTriangle, BellRing, CheckCircle2, CircleDollarSign, WifiOff } from "lucide-react"
 import { useApi } from "@/lib/api-cache"
-import { Panel, PanelHeader } from "@/components/ui/dashboard"
+import { ScrollCard } from "@/components/ui/dashboard"
 import { istString } from "@/lib/ist"
 
 type Split = { starter: number; pro: number; ultra: number; other: number; IN: number; INTL: number; total: number }
-interface Extras {
-  revenue: { newToday: Split; newWeek: Split; active: Split; cancelled: number; mrrInr: number; mrrUsd: number } | null
+export interface Extras {
+  revenue: { newToday: Split; newWeek: Split; active: Split; cancelled: number; mrrInr: number; mrrUsd: number; todayRev: { inr: number; usd: number }; weekRev: { inr: number; usd: number } } | null
+  signups: { today: number; todayIndia: number; yesterday: number; week: number } | null
   downtime: { available: boolean; total?: number; people?: number; byKind?: Record<string, number>; latest?: string | null; failedApps?: number } | null
   attention: { captcha: number; otp: number; blocked: number; stuck: number; oldestPending: string | null; badKeys: number; keysTotal: number } | null
   notifications: {
@@ -17,122 +18,129 @@ interface Extras {
   } | null
 }
 
+export const useOverviewExtras = () => useApi<Extras>("/api/overview-extras")
+
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "–")
 const n = (v: number | undefined | null) => (v ?? 0).toLocaleString("en-IN")
 const ago = (iso: string | null) => {
   if (!iso) return "none"
-  const m = Math.round((Date.now() - Date.parse(iso)) / 60000)
-  return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000))
+  return m < 60 ? `${m}m` : m < 2880 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`
 }
 
 function Row({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "bad" | "ok" }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
+    <div className="flex items-center justify-between gap-3 px-4 py-1.5 text-[12.5px]">
       <span className="text-muted-foreground">{label}</span>
       <span className={`font-medium tabular-nums ${tone === "bad" ? "text-destructive" : tone === "ok" ? "text-success" : ""}`}>{value}</span>
     </div>
   )
 }
+const Empty = ({ children }: { children: React.ReactNode }) => <p className="px-4 py-6 text-center text-xs text-muted-foreground">{children}</p>
 
-function SplitLine({ title, s }: { title: string; s: Split }) {
+/** One slim line under the header: what needs you, or "all clear". */
+export function AttentionBar({ data }: { data: Extras["attention"] | undefined }) {
+  if (!data) return null
+  const issues = [
+    data.captcha && `${data.captcha} waiting on a CAPTCHA`,
+    data.otp && `${data.otp} waiting on a one-time code`,
+    data.blocked && `${data.blocked} blocked by the site`,
+    data.stuck && `${data.stuck} stuck running`,
+    data.badKeys && `${data.badKeys}/${data.keysTotal} Kernel keys out of credit`,
+  ].filter(Boolean) as string[]
+  if (!issues.length) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-success/20 bg-success/5 px-3 py-1.5 text-xs text-success">
+        <CheckCircle2 className="h-3.5 w-3.5" /> Nothing needs you right now
+        {data.oldestPending && <span className="ml-auto text-muted-foreground">Oldest waiting application: {ago(data.oldestPending)}</span>}
+      </div>
+    )
+  }
   return (
-    <div className="rounded-lg bg-muted/40 px-3 py-2.5">
-      <div className="flex items-baseline justify-between"><span className="text-xs text-muted-foreground">{title}</span><span className="text-lg font-semibold tabular-nums">{n(s.total)}</span></div>
-      <p className="mt-0.5 text-[11.5px] text-muted-foreground tabular-nums">
-        Starter {s.starter} · Pro {s.pro} · Ultra {s.ultra}{s.other ? ` · Other ${s.other}` : ""} · India {s.IN} · Outside India {s.INTL}
-      </p>
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-1.5 text-xs">
+      <span className="flex items-center gap-1.5 font-medium text-warning"><AlertTriangle className="h-3.5 w-3.5" /> Needs attention</span>
+      {issues.map((t) => (
+        <Link key={t} href={t.includes("Kernel") ? "/settings" : "/queue"} className="rounded-full bg-background px-2.5 py-0.5 text-foreground ring-1 ring-border hover:ring-primary/40">{t}</Link>
+      ))}
+      {data.oldestPending && <span className="ml-auto text-muted-foreground">Oldest waiting: {ago(data.oldestPending)}</span>}
     </div>
   )
 }
 
-export function OverviewExtras() {
-  const { data } = useApi<Extras>("/api/overview-extras")
-  const rev = data?.revenue, dt = data?.downtime, at = data?.attention, nt = data?.notifications
-  const issues = at ? [
-    at.captcha && { t: `${at.captcha} waiting on a CAPTCHA`, href: "/queue" },
-    at.otp && { t: `${at.otp} waiting on a one-time code`, href: "/queue" },
-    at.blocked && { t: `${at.blocked} blocked by the site`, href: "/queue" },
-    at.stuck && { t: `${at.stuck} stuck running (the run stopped)`, href: "/queue" },
-    at.badKeys && { t: `${at.badKeys} of ${at.keysTotal} Kernel keys out of credit or rejected`, href: "/settings" },
-  ].filter(Boolean) as { t: string; href: string }[] : []
-
+function SplitRow({ title, s }: { title: string; s: Split }) {
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Panel>
-        <PanelHeader title="Revenue and plans" description="Paying subscribers. Estimated at list price, before any promo." icon={CircleDollarSign} />
-        {!rev ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : (
-          <div className="flex flex-col gap-2 p-4 pt-0">
-            <SplitLine title="New subscribers today" s={rev.newToday} />
-            <SplitLine title="New subscribers this week" s={rev.newWeek} />
-            <SplitLine title="Active subscribers" s={rev.active} />
-            <Row label="Estimated monthly revenue" value={`₹${n(rev.mrrInr)} + $${n(rev.mrrUsd)}`} />
-            <Row label="Cancelled" value={n(rev.cancelled)} />
-          </div>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHeader title="Needs attention" description="Things stuck or broken right now" icon={ShieldAlert} />
-        {!at ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : (
-          <div className="flex flex-col gap-1 p-4 pt-0">
-            {issues.length === 0
-              ? <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">Nothing needs you right now.</p>
-              : issues.map((i) => (
-                <Link key={i.t} href={i.href} className="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm hover:bg-warning/15">
-                  <AlertTriangle className="h-3.5 w-3.5 text-warning" />{i.t}
-                </Link>
-              ))}
-            <Row label="Oldest waiting application" value={at.oldestPending ? ago(at.oldestPending) : "none waiting"} />
-          </div>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHeader title="Downtime and errors" description="Last 24 hours, from the apps" icon={WifiOff} />
-        {!dt ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : !dt.available ? (
-          <p className="p-4 text-sm text-muted-foreground">Not collected yet. Open the Downtime page for details.</p>
-        ) : (
-          <div className="flex flex-col p-4 pt-0">
-            <Row label="App problems reported" value={n(dt.total)} tone={dt.total ? "bad" : "ok"} />
-            <Row label="People affected" value={n(dt.people)} />
-            <Row label="Failed applications" value={n(dt.failedApps)} tone={dt.failedApps ? "bad" : "ok"} />
-            <Row label="Latest problem" value={dt.latest ? `${ago(dt.latest)} ago` : "none"} />
-            {Object.entries(dt.byKind ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => (
-              <Row key={k} label={k.replace(/_/g, " ")} value={n(v)} />
-            ))}
-            <Link href="/downtime" className="mt-1 text-xs text-primary hover:underline">Open Downtime →</Link>
-          </div>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHeader title="Notifications" description="Most recent mobile and website sends" icon={BellRing} />
-        {!nt ? <p className="p-4 text-sm text-muted-foreground">Loading…</p> : (
-          <div className="flex flex-col gap-3 p-4 pt-0">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Mobile app</p>
-              {nt.mobile ? <>
-                <p className="truncate text-sm font-medium">{nt.mobile.title}</p>
-                <p className="text-[11.5px] text-muted-foreground">{istString(nt.mobile.at)}</p>
-                <Row label="Sent to" value={`${n(nt.mobile.targeted)} devices`} />
-                <Row label="Delivered" value={`${n(nt.mobile.delivered)} (${pct(nt.mobile.delivered ?? 0, nt.mobile.targeted ?? 0)})`} />
-                <Row label="Failed" value={n(nt.mobile.failed)} tone={nt.mobile.failed ? "bad" : undefined} />
-                <Row label="Opened" value={`${n(nt.mobile.opened)} (${pct(nt.mobile.opened ?? 0, nt.mobile.delivered ?? nt.mobile.accepted ?? 0)})`} />
-              </> : <p className="text-sm text-muted-foreground">Nothing sent yet.</p>}
-            </div>
-            <div className="border-t border-border pt-3">
-              <p className="text-xs font-medium text-muted-foreground">Website</p>
-              {nt.web ? <>
-                <p className="truncate text-sm font-medium">{nt.web.title}</p>
-                <p className="text-[11.5px] text-muted-foreground">{istString(nt.web.at)}</p>
-                <Row label="Delivered" value={`${n(nt.web.delivered)} of ${n(nt.web.targeted)}`} />
-                <Row label="Clicked" value={`${n(nt.web.clicked)} (${pct(nt.web.clicked, nt.web.delivered)})`} />
-              </> : <p className="text-sm text-muted-foreground">Nothing sent yet.</p>}
-            </div>
-            <Link href="/notifications" className="text-xs text-primary hover:underline">Open Notifications →</Link>
-          </div>
-        )}
-      </Panel>
+    <div className="px-4 py-2">
+      <div className="flex items-baseline justify-between"><span className="text-[12px] text-muted-foreground">{title}</span><span className="text-base font-semibold tabular-nums">{n(s.total)}</span></div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">S {s.starter} · P {s.pro} · U {s.ultra}{s.other ? ` · other ${s.other}` : ""} &nbsp;|&nbsp; India {s.IN} · Abroad {s.INTL}</p>
     </div>
+  )
+}
+
+export function RevenueCard({ data, className }: { data: Extras["revenue"] | undefined; className?: string }) {
+  return (
+    <ScrollCard title="Revenue and plans" icon={CircleDollarSign} className={className}>
+      {!data ? <Empty>Loading…</Empty> : (
+        <div className="divide-y divide-border/50 py-1">
+          <SplitRow title="New today" s={data.newToday} />
+          <SplitRow title="New this week" s={data.newWeek} />
+          <SplitRow title="Active subscribers" s={data.active} />
+          <div className="py-1">
+            <Row label="Est. monthly revenue" value={`₹${n(data.mrrInr)} + $${n(data.mrrUsd)}`} />
+            <Row label="Cancelled" value={n(data.cancelled)} />
+            <p className="px-4 pb-1 text-[10.5px] text-muted-foreground">At list price, before promos. S/P/U = Starter/Pro/Ultra.</p>
+          </div>
+        </div>
+      )}
+    </ScrollCard>
+  )
+}
+
+export function DowntimeCard({ data, className }: { data: Extras["downtime"] | undefined; className?: string }) {
+  return (
+    <ScrollCard title="Downtime and errors" description="last 24h" icon={WifiOff} className={className}
+      actions={<Link href="/downtime" className="text-[11px] text-primary hover:underline">Open</Link>}>
+      {!data ? <Empty>Loading…</Empty> : !data.available ? <Empty>Not collected yet.</Empty> : (
+        <div className="py-1">
+          <Row label="App problems reported" value={n(data.total)} tone={data.total ? "bad" : "ok"} />
+          <Row label="People affected" value={n(data.people)} />
+          <Row label="Failed applications" value={n(data.failedApps)} tone={data.failedApps ? "bad" : "ok"} />
+          <Row label="Latest problem" value={data.latest ? `${ago(data.latest)} ago` : "none"} />
+          <div className="mx-4 my-1 border-t border-border/50" />
+          {Object.entries(data.byKind ?? {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => <Row key={k} label={k.replace(/_/g, " ")} value={n(v)} />)}
+        </div>
+      )}
+    </ScrollCard>
+  )
+}
+
+export function NotificationsCard({ data, className }: { data: Extras["notifications"] | undefined; className?: string }) {
+  return (
+    <ScrollCard title="Notifications" description="latest sends" icon={BellRing} className={className}
+      actions={<Link href="/notifications" className="text-[11px] text-primary hover:underline">Open</Link>}>
+      {!data ? <Empty>Loading…</Empty> : (
+        <div className="divide-y divide-border/50 py-1">
+          <div className="py-1.5">
+            <p className="px-4 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">Mobile app</p>
+            {data.mobile ? <>
+              <p className="truncate px-4 text-[13px] font-medium">{data.mobile.title}</p>
+              <p className="px-4 pb-0.5 text-[11px] text-muted-foreground">{istString(data.mobile.at)}</p>
+              <Row label="Sent to" value={`${n(data.mobile.targeted)} devices`} />
+              <Row label="Delivered" value={`${n(data.mobile.delivered)} · ${pct(data.mobile.delivered ?? 0, data.mobile.targeted ?? 0)}`} />
+              <Row label="Failed" value={n(data.mobile.failed)} tone={data.mobile.failed ? "bad" : undefined} />
+              <Row label="Opened" value={`${n(data.mobile.opened)} · ${pct(data.mobile.opened ?? 0, data.mobile.delivered ?? data.mobile.accepted ?? 0)}`} />
+            </> : <Empty>Nothing sent yet.</Empty>}
+          </div>
+          <div className="py-1.5">
+            <p className="px-4 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">Website</p>
+            {data.web ? <>
+              <p className="truncate px-4 text-[13px] font-medium">{data.web.title}</p>
+              <p className="px-4 pb-0.5 text-[11px] text-muted-foreground">{istString(data.web.at)}</p>
+              <Row label="Delivered" value={`${n(data.web.delivered)} of ${n(data.web.targeted)}`} />
+              <Row label="Clicked" value={`${n(data.web.clicked)} · ${pct(data.web.clicked, data.web.delivered)}`} />
+            </> : <Empty>Nothing sent yet.</Empty>}
+          </div>
+        </div>
+      )}
+    </ScrollCard>
   )
 }

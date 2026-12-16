@@ -37,6 +37,7 @@ async function revenue(db: Db) {
   const blank = () => ({ starter: 0, pro: 0, ultra: 0, other: 0, IN: 0, INTL: 0, total: 0 })
   const newToday = blank(), newWeek = blank(), active = blank()
   let mrrInr = 0, mrrUsd = 0, cancelled = 0
+  const todayRev = { inr: 0, usd: 0 }, weekRev = { inr: 0, usd: 0 }
   for (const r of rows) {
     if (r.subscription_status === "cancelled") { cancelled++; continue }
     const plan = planOf(r.subscription_plan), reg = region(r.pricing_region)
@@ -48,9 +49,31 @@ async function revenue(db: Db) {
     if (plan !== "other") {
       const monthly = r.billing_period === "quarterly" ? QUARTERLY[reg][plan] / 3 : MONTHLY[reg][plan]
       if (reg === "IN") mrrInr += monthly; else mrrUsd += monthly
+      // What a new subscriber pays up front (a quarterly plan pays three months at once).
+      const first = r.billing_period === "quarterly" ? QUARTERLY[reg][plan] : MONTHLY[reg][plan]
+      const add = (b: { inr: number; usd: number }) => { if (reg === "IN") b.inr += first; else b.usd += first }
+      if (t >= today) add(todayRev)
+      if (t >= week) add(weekRev)
     }
   }
-  return { newToday, newWeek, active, cancelled, mrrInr: Math.round(mrrInr), mrrUsd: Math.round(mrrUsd) }
+  const round = (b: { inr: number; usd: number }) => ({ inr: Math.round(b.inr), usd: Math.round(b.usd * 100) / 100 })
+  return { newToday, newWeek, active, cancelled, mrrInr: Math.round(mrrInr), mrrUsd: Math.round(mrrUsd), todayRev: round(todayRev), weekRev: round(weekRev) }
+}
+
+/** New people who joined: today (IST), yesterday, this week, and how many of today's are in India. */
+async function signups(db: Db) {
+  const today = startOfTodayIst()
+  const yesterday = new Date(today.getTime() - 86_400_000)
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000)
+  const count = async (from: Date, to?: Date, region?: string) => {
+    let q = db.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", from.toISOString())
+    if (to) q = q.lt("created_at", to.toISOString())
+    if (region) q = q.eq("pricing_region", region)
+    const { count } = await q
+    return count ?? 0
+  }
+  const [todayN, todayIn, yesterdayN, weekN] = await Promise.all([count(today), count(today, undefined, "IN"), count(yesterday, today), count(weekAgo)])
+  return { today: todayN, todayIndia: todayIn, yesterday: yesterdayN, week: weekN }
 }
 
 async function downtime(db: Db) {
@@ -117,8 +140,8 @@ async function notifications(db: Db) {
 export async function GET(request: Request) {
   return cachedRoute(request, 60_000, async () => {
     const db = createAdminClient()
-    const [rev, down, att, notif] = await Promise.allSettled([revenue(db), downtime(db), attention(db), notifications(db)])
+    const [rev, down, att, notif, sign] = await Promise.allSettled([revenue(db), downtime(db), attention(db), notifications(db), signups(db)])
     const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null)
-    return NextResponse.json({ revenue: ok(rev), downtime: ok(down), attention: ok(att), notifications: ok(notif), asOf: new Date().toISOString() })
+    return NextResponse.json({ revenue: ok(rev), downtime: ok(down), attention: ok(att), notifications: ok(notif), signups: ok(sign), asOf: new Date().toISOString() })
   })
 }

@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation"
+import { Suspense } from "react"
+import { NotificationsHub } from "@/components/screens/notifications-hub"
 
 export default function NotificationsPage() {
-  redirect("/emails?tab=notifications")
+  return (
+    <Suspense>
+      <NotificationsHub />
+    </Suspense>
+  )
 }
