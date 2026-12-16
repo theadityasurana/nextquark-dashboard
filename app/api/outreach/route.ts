@@ -41,17 +41,19 @@ export async function GET(request: Request) {
       rows = rows.filter((r) => r.name.toLowerCase().includes(q) || (r.email ?? "").toLowerCase().includes(q) || (r.phone?.display ?? "").replace(/\s/g, "").includes(qd))
     }
 
+    // With the page-wide "Not contacted only" switch on, every number on the page counts only those people.
+    const pool = sp.get("uncontacted") === "1" ? all.filter((r) => !r.contacted) : all
     const stats = {
-      total: all.length,
-      done: all.filter((r) => r.contacted).length,
-      withPhone: all.filter((r) => r.phone).length,
-      withLinkedin: all.filter((r) => r.linkedinUrl).length,
-      applied: all.filter((r) => r.jobsApplied > 0).length,
-      missing: all.filter((r) => !r.message).length,
-      returning: all.filter(isReturning).length,
-      returningUncontacted: all.filter((r) => isReturning(r) && !r.contacted).length,
-      international: all.filter((r) => r.international).length,
-      internationalUncontacted: all.filter((r) => r.international && !r.contacted).length,
+      total: pool.length,
+      done: pool.filter((r) => r.contacted).length,
+      withPhone: pool.filter((r) => r.phone).length,
+      withLinkedin: pool.filter((r) => r.linkedinUrl).length,
+      applied: pool.filter((r) => r.jobsApplied > 0).length,
+      missing: pool.filter((r) => !r.message).length,
+      returning: pool.filter(isReturning).length,
+      returningUncontacted: pool.filter((r) => isReturning(r) && !r.contacted).length,
+      international: pool.filter((r) => r.international).length,
+      internationalUncontacted: pool.filter((r) => r.international && !r.contacted).length,
     }
     return NextResponse.json({ days, rows: rows.slice((page - 1) * limit, page * limit), total: rows.length, page, limit, stats })
   } catch (e) {

@@ -108,7 +108,9 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
   const { data, error, isLoading, isValidating, mutate } = useSWR<Resp>("/api/outreach/checkout", fetcher, { keepPreviousData: true, revalidateOnFocus: false })
   const [filter, setFilter] = useState<Filter>("unpaid")
   const [query, setQuery] = useState("")
-  const leads = data?.leads ?? []
+  // The page-wide "Not contacted only" switch applies to every number here, not just the list.
+  const allLeads = data?.leads ?? []
+  const leads = uncontactedOnly ? allLeads.filter((l) => !l.contacted) : allLeads
   const unpaid = leads.filter((l) => l.status !== "paid")
   const stats = {
     total: leads.length,
@@ -121,9 +123,8 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
     const q = query.trim().toLowerCase()
     return leads
       .filter((l) => (filter === "all" ? true : filter === "paid" ? l.status === "paid" : l.status !== "paid"))
-      .filter((l) => !uncontactedOnly || !l.contacted)
       .filter((l) => !q || l.name.toLowerCase().includes(q) || (l.email ?? "").toLowerCase().includes(q) || (l.phone?.display ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, "")))
-  }, [leads, filter, query, uncontactedOnly])
+  }, [leads, filter, query])
 
   const toggle = async (userId: string, contacted: boolean) => {
     void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null } : l) }, { revalidate: false })
