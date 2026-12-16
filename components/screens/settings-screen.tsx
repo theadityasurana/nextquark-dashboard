@@ -15,6 +15,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Eye, EyeOff, Save, Zap, Globe } from "lucide-react"
 import { AppConfigToggle } from "@/components/unified-feed-toggle"
 import { KernelKeysPanel } from "@/components/kernel-keys-panel"
+import { LoadShedCard } from "@/components/load-shed-card"
+import { LoadPanel } from "@/components/load-panel"
+import type { LoadShedStatus } from "@/lib/load-shed"
 
 function QueuePriorityCard() {
   const { prefs, setPrefs, loaded } = useUIPreferences()
@@ -53,6 +56,16 @@ function QueuePriorityCard() {
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+function LoadSection() {
+  const [shed, setShed] = useState<LoadShedStatus | null>(null)
+  return (
+    <>
+      <LoadPanel variant="full" shed={shed} />
+      <LoadShedCard onStatus={setShed} />
+    </>
   )
 }
 
@@ -207,6 +220,8 @@ export function SettingsScreen() {
       )}
 
       <QueuePriorityCard />
+
+      <LoadSection />
 
       {/* Kernel key pool: rotated automatically, replaces swapping KERNEL_API_KEY in Vercel */}
       <KernelKeysPanel />

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { kernelFreeSlots } from "@/lib/kernel-capacity"
 import { kernelCreditGate } from "@/lib/kernel-credit-gate"
 import { setRunCutoff, clearRunCutoff } from "@/lib/run-deadline"
+import { loadShedCapacity } from "@/lib/load-shed"
 
 /**
  * Server-side automatic dispatch, so applications start whether or not any
@@ -88,12 +89,19 @@ async function handler(request: NextRequest) {
     await supabase.from("worker_heartbeats").upsert({ worker_id: "vercel-cron", last_seen: new Date().toISOString(), active: 0 })
     return NextResponse.json({ claimed: 0, ids: [], reclaimed: reclaimed ?? 0, waiting: "Kernel has no free browser" })
   }
+  // Database under pressure: start fewer at once (or none), so users keep getting connections.
+  const allowed = await loadShedCapacity(supabase, free)
+  if (allowed === 0) {
+    console.log("[dispatch] database protection: starting nothing for now")
+    await supabase.from("worker_heartbeats").upsert({ worker_id: "vercel-cron", last_seen: new Date().toISOString(), active: 0 })
+    return NextResponse.json({ claimed: 0, ids: [], reclaimed: reclaimed ?? 0, waiting: "Database protection is holding applications back" })
+  }
   let { data, error } = await supabase.rpc("claim_applications", {
     p_worker: workerId,
     p_lease_seconds: LEASE_SECONDS,
-    ...(free === null ? {} : { p_max: free }),
+    ...(allowed === null ? {} : { p_max: allowed }),
   })
-  if (error && free !== null && /p_max|schema cache|could not find/i.test(error.message)) {
+  if (error && allowed !== null && /p_max|schema cache|could not find/i.test(error.message)) {
     ;({ data, error } = await supabase.rpc("claim_applications", { p_worker: workerId, p_lease_seconds: LEASE_SECONDS }))
   }
   if (error) {

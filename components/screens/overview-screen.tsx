@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/status-badge"
 import { RefreshCw, ArrowUpRight, Building2, DatabaseZap, Inbox } from "lucide-react"
 import Link from "next/link"
 import { SystemHealthPanel } from "@/components/system-health-panel"
+import { LoadPanel } from "@/components/load-panel"
 import { AttentionBar, DowntimeCard, NotificationsCard, RevenueCard, useOverviewExtras } from "@/components/overview-extras"
 import { ActiveUsersIndicator } from "@/components/active-users-indicator"
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
@@ -285,6 +286,9 @@ export function OverviewScreen() {
         <NotificationsCard data={extras?.notifications} className="h-[300px]" />
         <SystemHealthPanel variant="card" className="h-[300px]" />
       </div>
+
+      {/* Where the database load is, right now and over the last day */}
+      <LoadPanel variant="compact" />
     </div>
   )
 }

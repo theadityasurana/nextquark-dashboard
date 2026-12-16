@@ -1,5 +1,6 @@
 "use client"
 
+import { LoadShedBanner } from "@/components/load-shed-banner"
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -312,6 +313,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Content sits on an inset, rounded canvas (Linear / Vercel pattern) so
           the sidebar reads as chrome and the page as the working surface. */}
       <main className="relative flex flex-1 flex-col min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-background">
+        <LoadShedBanner />
         <header className="ios-bar sticky top-0 z-30 flex min-h-[52px] items-center justify-between gap-3 border-b-[0.5px] border-border px-3 sm:px-6 shrink-0 safe-top">
           <div className="flex items-center gap-2 min-w-0">
             {mounted && (
