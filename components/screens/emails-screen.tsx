@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Mail, Save, RefreshCw, Send, Info, Search } from "lucide-react"
 import { toast } from "sonner"
-import { PageHeader, underlineTabsList, underlineTabsTrigger } from "@/components/ui/dashboard"
+import { PageHeader, Pagination, underlineTabsList, underlineTabsTrigger } from "@/components/ui/dashboard"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 
 function InfoTip({ text }: { text: string }) {
@@ -222,7 +222,7 @@ export function EmailsScreen() {
 
   useEffect(() => {
     fetchTemplates()
-    fetchInboundLogs()
+    fetchInboundLogs(1, [])
   }, [])
 
   const fetchTemplates = async () => {
@@ -232,10 +232,30 @@ export function EmailsScreen() {
     if (data.length > 0) setSelectedTemplate(data[0])
   }
 
-  const fetchInboundLogs = async () => {
-    const res = await fetch('/api/email/inbound-logs')
-    const data = await res.json()
-    setInboundLogs(data.logs || [])
+  // Resend pages by cursor: cursors[i] is the id the page after page i starts from.
+  const LOG_PAGE_SIZE = 50
+  const [logPage, setLogPage] = useState(1)
+  const [logCursors, setLogCursors] = useState<string[]>([])
+  const [logHasMore, setLogHasMore] = useState(false)
+  const [logsLoading, setLogsLoading] = useState(false)
+
+  const fetchInboundLogs = async (page = 1, cursors: string[] = logCursors) => {
+    setLogsLoading(true)
+    try {
+      const after = page > 1 ? cursors[page - 2] : ''
+      const res = await fetch(`/api/email/inbound-logs?limit=${LOG_PAGE_SIZE}${after ? `&after=${encodeURIComponent(after)}` : ''}`)
+      const data = await res.json()
+      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Failed to load emails')
+      const logs: InboundLog[] = data.logs || []
+      setInboundLogs(logs)
+      setLogHasMore(!!data.has_more)
+      setLogPage(page)
+      if (logs.length) {
+        const next = [...cursors]
+        next[page - 1] = logs[logs.length - 1].id
+        setLogCursors(next)
+      }
+    } catch (e) { toast.error((e as Error).message) } finally { setLogsLoading(false) }
   }
 
   const fetchIncompleteProfiles = async () => {
@@ -374,15 +394,15 @@ export function EmailsScreen() {
         <div className="mr-2 min-w-0">
           <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Emails</h1>
           <p className="text-[12px] text-muted-foreground">
-            Inbound mail received at proxy addresses (mostly OTP and verification codes) · {inboundLogs.length.toLocaleString()} loaded
+            Inbound mail received at proxy addresses (mostly OTP and verification codes) · page {logPage}, {inboundLogs.length} shown, newest first
           </p>
         </div>
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={emailQuery} onChange={(e) => setEmailQuery(e.target.value)} placeholder="Search sender, proxy address or subject…" className="h-8 bg-card pl-9 text-[13px]" />
         </div>
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 sm:ml-auto" onClick={fetchInboundLogs}>
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 sm:ml-auto" onClick={() => fetchInboundLogs(1, [])} disabled={logsLoading}>
+          <RefreshCw className={`h-3.5 w-3.5 ${logsLoading ? 'animate-spin' : ''}`} /> Refresh
         </Button>
       </div>
 
@@ -413,6 +433,12 @@ export function EmailsScreen() {
             </TableBody>
           </Table>
         </CardContent>
+        <Pagination
+          page={logPage}
+          totalPages={logHasMore ? logPage + 1 : logPage}
+          onPage={(p) => fetchInboundLogs(p)}
+          summary={q ? `${shownLogs.length} of ${inboundLogs.length} on this page match` : `Showing ${(logPage - 1) * LOG_PAGE_SIZE + 1}–${(logPage - 1) * LOG_PAGE_SIZE + inboundLogs.length}`}
+        />
       </Card>
     </div>
   )
