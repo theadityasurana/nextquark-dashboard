@@ -64,6 +64,7 @@ function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => 
             <span className="text-[11px] text-muted-foreground" title={istString(l.lastAt)}>
               on the payment page {ago(l.lastAt)}{l.visits > 1 ? ` · ${l.visits} times` : ""}
             </span>
+            {l.returnedAfterContact && l.contactedAt && <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400" title={`Contacted ${istString(l.contactedAt)}, back on the payment page ${istString(l.lastAt)}`}>↩ came back after you contacted them {ago(l.contactedAt)}</span>}
             {l.contacted && l.contactedAt && <span className="text-[11px] text-success" title={istString(l.contactedAt)}>✓ contacted {ago(l.contactedAt)}</span>}
           </div>
           {l.plans.length > 0 && (
@@ -127,7 +128,7 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
   }, [leads, filter, query])
 
   const toggle = async (userId: string, contacted: boolean) => {
-    void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null } : l) }, { revalidate: false })
+    void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null, returnedAfterContact: false } : l) }, { revalidate: false })
     await fetch("/api/outreach", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, contacted }) })
     window.dispatchEvent(new Event("outreach-badge-refresh"))
     void mutate()
@@ -158,7 +159,7 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
       </Toolbar>
       <p className="-mt-3 text-xs text-muted-foreground">
         Everyone sent to the payment step (Dodo page, or the Iris checkout page that pays through Razorpay for buyers in India since 10 Dec 2026). Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
-        (paid, failed, left unfinished) go back to launch. &quot;Contacted&quot; is shared with the Contacts tab.
+        (paid, failed, left unfinished) go back to launch. &quot;Contacted&quot; is shared with the Contacts tab; if someone returns to the payment page after you contacted them, the tick clears here.
       </p>
       {error && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{(error as Error).message}</div>}
       {rows.length === 0 && !isLoading ? (

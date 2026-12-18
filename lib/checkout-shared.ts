@@ -21,8 +21,11 @@ export interface CheckoutLead {
   /** Last failed / unfinished payment reason we know of, e.g. "failed", "requires_payment_method". */
   lastAttemptStatus: string | null
   paidBefore: boolean
+  /** Marked contacted AND they haven't been back to the payment page since. A return visit after that switches this off. */
   contacted: boolean
   contactedAt: string | null
+  /** Was contacted earlier, but came back to the payment page afterwards, so it counts as not contacted again. */
+  returnedAfterContact: boolean
 }
 
 const PLAN_LABEL: Record<string, string> = { lifetime: "Lifetime" }

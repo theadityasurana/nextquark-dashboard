@@ -67,6 +67,9 @@ export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ lea
     const plans = [...new Set(list.map((t) => t.plan).filter((x): x is string => !!x))]
     const msg = `Hi ${firstName}, this is Aditya from Iris. I saw you were about to start ${plans.length ? planLabel(plans[plans.length - 1]) : "a plan"} but didn't finish the payment. Did something go wrong? Happy to help, or sort out a better price for you.`
     const o = contacts.get(uid)
+    // A return visit after we contacted them puts them back in the to-contact pile.
+    const markedContacted = !!o?.contacted
+    const returned = markedContacted && !!o?.contacted_at && t(last) > Date.parse(o.contacted_at)
     return {
       userId: uid,
       name,
@@ -83,8 +86,9 @@ export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ lea
       status: paidAfter ? "paid" : failedAfter?.status === "failed" ? "failed" : "unpaid",
       lastAttemptStatus: failedAfter?.status ?? null,
       paidBefore: !paidAfter && paidAny,
-      contacted: !!o?.contacted,
+      contacted: markedContacted && !returned,
       contactedAt: o?.contacted_at ?? null,
+      returnedAfterContact: returned,
     }
   }).sort((a, b) => b.lastAt.localeCompare(a.lastAt))
 
