@@ -5,7 +5,9 @@ import { reconcileSubmissionsFromEmail } from "@/lib/submission-email"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { kernelFreeSlots, closeOrphanBrowsers } from "@/lib/kernel-capacity"
 import { kernelCreditGate } from "@/lib/kernel-credit-gate"
-import { setRunCutoff, clearRunCutoff } from "@/lib/run-deadline"
+import Kernel from "@onkernel/sdk"
+import { getKernelApiKey } from "@/lib/kernel"
+import { setRunCutoff, clearRunCutoff, runSessionFor, forgetRunSession } from "@/lib/run-deadline"
 import { loadShedCapacity } from "@/lib/load-shed"
 
 /**
@@ -42,6 +44,15 @@ async function requeueUnfinished(supabase: ReturnType<typeof createAdminClient>,
         .from("application_logs").select("id").eq("application_id", id).gte("timestamp", since)
         .ilike("message", "%clickSubmitButton: clicked=true%").limit(1)
       if (clicked && clicked.length > 0) continue
+      const sessionId = runSessionFor(id)
+      if (sessionId) {
+        // Close this run's browser now; its own cleanup may not finish before the function is killed.
+        try {
+          const apiKey = await getKernelApiKey()
+          if (apiKey) await new Kernel({ apiKey, timeout: 8_000 }).browsers.deleteByID(sessionId)
+          forgetRunSession(id)
+        } catch { /* already gone */ }
+      }
       // The claim already counted this run as an attempt; a cut-off one must not spend it.
       const { data: cur } = await supabase.from("live_application_queue").select("attempt_count").eq("id", id).maybeSingle()
       const { data } = await supabase

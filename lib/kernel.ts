@@ -8,6 +8,7 @@ import type { AutomationResponse, StreamCallback } from "./automation-types"
 import { fetchOtpViaApi } from "./otp-fetcher"
 import { RunTracker, type RunTimeline } from "./run-timeline"
 import { extractConfirmationId, looksLikeId } from "./confirmation-id"
+import { registerRunSession, forgetRunSession } from "./run-deadline"
 import { isDateQuestion, isConsentQuestion, defaultStartDate, dateCandidates, valuesAgree } from "./field-answers"
 import { placeholderAnswer } from "./placeholder-answer"
 import { optionSelectorFor } from "./ats-fields"
@@ -6285,6 +6286,7 @@ export async function fillJobApplicationWithKernel(
         }
       }
       sessionId = kernelBrowser.session_id
+      if (applicationId) registerRunSession(applicationId, sessionId)
       cdpWsUrl = kernelBrowser.cdp_ws_url
       liveUrl = kernelBrowser.browser_live_view_url || null
     }
@@ -8589,6 +8591,7 @@ return await page.evaluate(async () => {
         // deleteByID also persists profile state (save_changes:true) — must come after replay stop
         try { await kernelClient.browsers.deleteByID(sessionId) } catch {}
       }
+      if (applicationId) forgetRunSession(applicationId)
       // Release the profile slot (or the legacy single lock) so the next run
       // for this user can write.
       if (profileSlot) await releaseProfileSlot(supabase, profileSlot)

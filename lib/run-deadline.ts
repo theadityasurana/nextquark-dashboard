@@ -25,3 +25,13 @@ export const pastRunCutoff = () => {
 export function assertBeforeCutoff() {
   if (pastRunCutoff()) throw new Error(DEADLINE_MESSAGE)
 }
+
+/**
+ * The Kernel browser each running application holds, so the dispatcher can close
+ * it itself when it requeues a cut-off run: the run's own cleanup may not get to
+ * finish before the function is killed, and a leftover browser fills a slot.
+ */
+const runSessions = new Map<string, string>()
+export const registerRunSession = (applicationId: string, sessionId: string) => { runSessions.set(applicationId, sessionId) }
+export const forgetRunSession = (applicationId: string) => { runSessions.delete(applicationId) }
+export const runSessionFor = (applicationId: string) => runSessions.get(applicationId)
