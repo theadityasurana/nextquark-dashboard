@@ -94,3 +94,22 @@ export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ lea
 
   return { leads, trackingSince: "2026-12-07" }
 }
+
+/**
+ * The lead list is cached per server instance, and marking someone contacted only clears the
+ * instance that handled the click, so another instance could serve the old tick for up to a minute.
+ * Contact marks changed recently are read fresh (one small query) and laid over the cached list.
+ */
+export async function withFreshContacts(supabase: SupabaseClient, leads: CheckoutLead[]): Promise<CheckoutLead[]> {
+  const since = new Date(Date.now() - 20 * 60_000).toISOString()
+  const { data, error } = await supabase.from("outreach_contacts").select("user_id, contacted, contacted_at").gte("updated_at", since).limit(1000)
+  if (error || !data?.length) return leads
+  const fresh = new Map(data.map((r) => [r.user_id as string, r]))
+  return leads.map((l) => {
+    const o = fresh.get(l.userId)
+    if (!o) return l
+    const marked = !!o.contacted
+    const returned = marked && !!o.contacted_at && Date.parse(l.lastAt) > Date.parse(o.contacted_at)
+    return { ...l, contacted: marked && !returned, contactedAt: o.contacted_at ?? null, returnedAfterContact: returned }
+  })
+}

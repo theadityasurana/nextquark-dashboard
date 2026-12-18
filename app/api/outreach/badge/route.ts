@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { cachedValue } from "@/lib/server-cache"
-import { loadCheckoutLeads } from "@/lib/checkout-leads"
+import { loadCheckoutLeads, withFreshContacts } from "@/lib/checkout-leads"
 import { loadOutreachRows } from "@/lib/outreach-data"
 
 export const dynamic = "force-dynamic"
@@ -19,10 +19,11 @@ export async function GET() {
   try {
     const db = createAdminClient()
     const since = Date.now() - DAYS * 86_400_000
-    const [{ leads }, rows] = await Promise.all([
+    const [{ leads: cachedLeads }, rows] = await Promise.all([
       cachedValue("checkout-leads", 60_000, () => loadCheckoutLeads(db)),
       cachedValue(`outreach:${DAYS}`, 60_000, () => loadOutreachRows(db, DAYS), { staleWhileRevalidate: true }),
     ])
+    const leads = await withFreshContacts(db, cachedLeads)
     const unpaid = new Set(leads.filter((l) => l.status !== "paid" && !l.contacted && Date.parse(l.lastAt) >= since).map((l) => l.userId))
     const intl = new Set(rows.filter((r) => r.international && !r.contacted).map((r) => r.userId))
     const both = new Set([...unpaid, ...intl])
