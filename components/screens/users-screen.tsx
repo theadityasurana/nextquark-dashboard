@@ -49,7 +49,7 @@ const fetcher = async (url: string) => {
 type UsersResponse = {
   rows: SupabaseAuthUser[]
   total: number
-  stats: { total: number; newToday: number; new7d: number; prev7d: number; active7d: number; providers: Record<string, number> }
+  stats: { total: number; signupsEver?: number; newToday: number; new7d: number; prev7d: number; active7d: number; providers: Record<string, number> }
 }
 
 export function UsersScreen() {
@@ -173,8 +173,8 @@ export function UsersScreen() {
         <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
           <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Total users</span>
-            <span className="num text-[22px] font-semibold leading-tight">{all.length.toLocaleString()}</span>
-            <span className="truncate text-[11px] text-muted-foreground">{newToday > 0 ? <span className="text-success">+{newToday} today</span> : "registered accounts"}</span>
+            <span className="num text-[22px] font-semibold leading-tight">{(st?.signupsEver ?? all.length).toLocaleString()}</span>
+            <span className="truncate text-[11px] text-muted-foreground">{newToday > 0 && <span className="text-success">+{newToday} today · </span>}{all.length.toLocaleString()} current accounts</span>
           </div>
           <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">New this week</span>

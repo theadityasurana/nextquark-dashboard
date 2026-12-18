@@ -83,7 +83,12 @@ export async function GET(request: Request) {
 
 
   try {
-    const users = await allAuthUsers(supabase)
+    const [users, counterRes] = await Promise.all([
+      allAuthUsers(supabase),
+      // Running signup count, the same number the Telegram signup alert shows
+      // (deleted accounts are not subtracted). See scripts/112.
+      supabase.from('profile_counter').select('total').maybeSingle(),
+    ])
     const page = Math.max(1, Number(sp.get('page')) || 1)
     const perPage = Math.min(100, Math.max(1, Number(sp.get('perPage')) || 25))
     const q = (sp.get('q') || '').trim().toLowerCase()
@@ -102,6 +107,7 @@ export async function GET(request: Request) {
     }
     const stats = {
       total: users.length,
+      signupsEver: (counterRes.data as { total: number } | null)?.total ?? users.length,
       newToday: users.filter((u) => new Date(u.created_at) >= startOfToday).length,
       new7d: users.filter((u) => age(u.created_at) < 7 * DAY).length,
       prev7d: users.filter((u) => { const t = age(u.created_at); return t >= 7 * DAY && t < 14 * DAY }).length,
