@@ -40,12 +40,18 @@ export async function closeOrphanBrowsers(supabase: { from: (t: string) => any }
     const { count } = await supabase
       .from("live_application_queue").select("id", { count: "exact", head: true })
       .not("lease_owner", "is", null).gt("lease_expires_at", new Date().toISOString())
-    if (count) return 0
+    const anyRunning = !!count
     const apiKey = await getKernelApiKey()
     if (!apiKey) return 0
     const kernel = new Kernel({ apiKey, timeout: 10_000 })
+    // With runs in flight only browsers older than any run can live are closed
+    // (a function lasts 300s); with none in flight, every open browser is a leftover.
+    const oldEnough = Date.now() - 7 * 60_000
     const ids: string[] = []
-    for await (const b of kernel.browsers.list({ status: "active" })) ids.push((b as { session_id: string }).session_id)
+    for await (const b of kernel.browsers.list({ status: "active" })) {
+      const made = new Date((b as { created_at?: string }).created_at ?? 0).getTime()
+      if (!anyRunning || made < oldEnough) ids.push((b as { session_id: string }).session_id)
+    }
     const results = await Promise.allSettled(ids.map((id) => kernel.browsers.deleteByID(id)))
     return results.filter((r) => r.status === "fulfilled").length
   } catch (err) {
