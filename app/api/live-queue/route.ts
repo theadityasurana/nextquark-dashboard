@@ -213,6 +213,17 @@ export async function POST(request: Request) {
       if (error) return Response.json({ error: error.message }, { status: 500 })
       return Response.json({ success: true })
     }
+    if (body.completeFailed) {
+      // Failed rows only (not blocked); the same update the single-row status PATCH makes.
+      const supabase = createAdminClient()
+      const { data, error } = await supabase
+        .from('live_application_queue')
+        .update({ status: 'completed', completed_at: new Date().toISOString() })
+        .eq('status', 'failed')
+        .select('id')
+      if (error) return Response.json({ error: error.message }, { status: 500 })
+      return Response.json({ success: true, moved: data?.length ?? 0 })
+    }
     if (body.holdAllPremiumPending) {
       const supabase = createAdminClient()
       const { error } = await supabase

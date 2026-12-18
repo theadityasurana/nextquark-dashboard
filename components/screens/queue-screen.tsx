@@ -47,6 +47,7 @@ import {
   BarChart3, Timer, RotateCcw, PauseCircle, PlayCircle,
   GraduationCap,
   ChevronDown,
+  CheckCircle2,
 } from "lucide-react"
 
 const ATS_PATTERNS: { name: string; pattern: RegExp }[] = [
@@ -368,6 +369,18 @@ export function QueueScreen() {
     finally { setCompletingFreePending(false) }
   }
 
+  const [confirmCompleteFailed, setConfirmCompleteFailed] = useState(false)
+  const [completingFailed, setCompletingFailed] = useState(false)
+  const handleCompleteFailed = async () => {
+    setCompletingFailed(true)
+    try {
+      const res = await fetch('/api/live-queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ completeFailed: true }) })
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`)
+      refreshQueue()
+    } catch (err) { console.error('Failed to move failed to completed:', err) }
+    finally { setCompletingFailed(false); setConfirmCompleteFailed(false) }
+  }
+
   const handleDelete = async (id: string) => {
     try {
       // Fix #15: abort any in-flight SSE stream before deleting
@@ -450,6 +463,12 @@ export function QueueScreen() {
               <Button variant="outline" size="sm" className="gap-1.5" disabled={completingFreePending} onClick={handleCompleteFreePending}>
                 {completingFreePending ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Crown className="h-3.5 w-3.5 text-warning" />}
                 Complete free pending · {freePending}
+              </Button>
+            )}
+            {n('failed') > 0 && (
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={completingFailed} onClick={() => setConfirmCompleteFailed(true)}>
+                {completingFailed ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
+                Move failed to completed · {n('failed')}
               </Button>
             )}
             {n('pending') > 0 && n('premium') > 0 && (
@@ -778,6 +797,18 @@ export function QueueScreen() {
           <div className="flex gap-3 justify-end">
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleKillKernelSessions} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Kill all</AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Move all failed to completed confirmation */}
+      <AlertDialog open={confirmCompleteFailed} onOpenChange={setConfirmCompleteFailed}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Move failed to completed</AlertDialogTitle>
+          <AlertDialogDescription>This marks all {n('failed')} failed applications as completed. They will no longer be retried and will show under Completed. Blocked applications are not touched.</AlertDialogDescription>
+          <div className="flex gap-3 justify-end">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleCompleteFailed}>Move all</AlertDialogAction>
           </div>
         </AlertDialogContent>
       </AlertDialog>
