@@ -106,3 +106,13 @@ describe("usablePhone", () => {
     expect(usablePhone("0000000000", "+91")).toBe("9000000001")
   })
 })
+
+describe("Ghana candidates", () => {
+  it("resolves a Ghana location to +233, not the India default", () => {
+    expect(resolvePhoneCountry({ phone: "7676676", location: "Accra, Ghana" }).dial).toBe("+233")
+  })
+  it("sizes the stand-in for a Ghana candidate to a Ghana number", () => {
+    const dial = resolvePhoneCountry({ phone: "7676676", location: "Accra, Ghana" }).dial
+    expect(usablePhone("7676676", dial)).toHaveLength(9)
+  })
+})

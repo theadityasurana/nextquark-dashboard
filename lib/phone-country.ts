@@ -43,6 +43,9 @@ export const COUNTRIES: PhoneCountry[] = [
   { name: "South Africa", dial: "+27", iso: "za" },
   { name: "Israel", dial: "+972", iso: "il" },
   { name: "Switzerland", dial: "+41", iso: "ch" },
+  { name: "Ghana", dial: "+233", iso: "gh" },
+  { name: "Nigeria", dial: "+234", iso: "ng" },
+  { name: "Kenya", dial: "+254", iso: "ke" },
 ]
 
 export const DEFAULT_COUNTRY: PhoneCountry = COUNTRIES[0]
@@ -69,6 +72,9 @@ const LOCATION_HINTS: Array<{ re: RegExp; iso: string }> = [
   { re: /\b(south africa|johannesburg|cape town)\b/i, iso: "za" },
   { re: /\b(israel|tel aviv|jerusalem)\b/i, iso: "il" },
   { re: /\b(switzerland|zurich|zürich|geneva)\b/i, iso: "ch" },
+  { re: /\b(ghana|accra|kumasi)\b/i, iso: "gh" },
+  { re: /\b(nigeria|lagos|abuja)\b/i, iso: "ng" },
+  { re: /\b(kenya|nairobi|mombasa)\b/i, iso: "ke" },
 ]
 
 function byIso(iso: string): PhoneCountry | undefined {
