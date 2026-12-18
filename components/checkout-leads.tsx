@@ -6,6 +6,7 @@ import { CreditCard, Mail, MessageCircle, Phone, RefreshCw, Check, Copy } from "
 import { KpiGrid, StatCard, Segmented, Toolbar, SearchField, EmptyState } from "@/components/ui/dashboard"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { useToast } from "@/components/ui/use-toast"
 import { istString } from "@/lib/ist"
 import { planLabel, type CheckoutLead } from "@/lib/checkout-shared"
 
@@ -107,6 +108,7 @@ function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => 
 
 export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: boolean }) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<Resp>("/api/outreach/checkout", fetcher, { keepPreviousData: true, revalidateOnFocus: false })
+  const { toast } = useToast()
   const [filter, setFilter] = useState<Filter>("unpaid")
   const [query, setQuery] = useState("")
   // The page-wide "Not contacted only" switch applies to every number here, not just the list.
@@ -129,7 +131,11 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
 
   const toggle = async (userId: string, contacted: boolean) => {
     void mutate((prev) => prev && { ...prev, leads: prev.leads.map((l) => l.userId === userId ? { ...l, contacted, contactedAt: contacted ? new Date().toISOString() : null, returnedAfterContact: false } : l) }, { revalidate: false })
-    await fetch("/api/outreach", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, contacted }) })
+    const res = await fetch("/api/outreach", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, contacted }) }).catch(() => null)
+    if (!res || !res.ok) {
+      const msg = res ? ((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`) : "network error"
+      toast({ title: "Couldn't save “contacted”", description: msg, variant: "destructive" })
+    }
     window.dispatchEvent(new Event("outreach-badge-refresh"))
     void mutate()
   }
