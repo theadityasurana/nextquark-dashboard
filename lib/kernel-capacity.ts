@@ -27,3 +27,29 @@ export async function kernelFreeSlots(starting = 0): Promise<number | null> {
     return null
   }
 }
+
+/**
+ * Closes Kernel browsers that no running application owns. A run cut off by the
+ * function time limit leaves its browser open, and those leftovers fill every
+ * slot until Kernel's own timeout, so dispatch waits with a full queue and
+ * nothing running. Only acts when no row holds a live lease, so a browser that
+ * a run is using is never closed. Returns how many it closed.
+ */
+export async function closeOrphanBrowsers(supabase: { from: (t: string) => any }): Promise<number> {
+  try {
+    const { count } = await supabase
+      .from("live_application_queue").select("id", { count: "exact", head: true })
+      .not("lease_owner", "is", null).gt("lease_expires_at", new Date().toISOString())
+    if (count) return 0
+    const apiKey = await getKernelApiKey()
+    if (!apiKey) return 0
+    const kernel = new Kernel({ apiKey, timeout: 10_000 })
+    const ids: string[] = []
+    for await (const b of kernel.browsers.list({ status: "active" })) ids.push((b as { session_id: string }).session_id)
+    const results = await Promise.allSettled(ids.map((id) => kernel.browsers.deleteByID(id)))
+    return results.filter((r) => r.status === "fulfilled").length
+  } catch (err) {
+    console.error(`[kernel-capacity] orphan cleanup failed: ${err instanceof Error ? err.message : String(err)}`)
+    return 0
+  }
+}

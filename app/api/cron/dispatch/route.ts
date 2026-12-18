@@ -3,7 +3,7 @@ import { after, NextRequest, NextResponse } from "next/server"
 import { LEASE_SECONDS, runClaimedApplication } from "@/lib/application-runner"
 import { reconcileSubmissionsFromEmail } from "@/lib/submission-email"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { kernelFreeSlots } from "@/lib/kernel-capacity"
+import { kernelFreeSlots, closeOrphanBrowsers } from "@/lib/kernel-capacity"
 import { kernelCreditGate } from "@/lib/kernel-credit-gate"
 import { setRunCutoff, clearRunCutoff } from "@/lib/run-deadline"
 import { loadShedCapacity } from "@/lib/load-shed"
@@ -85,7 +85,14 @@ async function handler(request: NextRequest) {
   }
 
   // Start only as many as Kernel really has free browsers for (see lib/kernel-capacity.ts).
-  const free = await kernelFreeSlots()
+  let free = await kernelFreeSlots()
+  if (free === 0) {
+    const closed = await closeOrphanBrowsers(supabase)
+    if (closed > 0) {
+      console.log(`[dispatch] closed ${closed} orphaned Kernel browser(s) no run owned`)
+      free = await kernelFreeSlots()
+    }
+  }
   if (free === 0) {
     console.log("[dispatch] Kernel has no free browser, waiting for one to close")
     await supabase.from("worker_heartbeats").upsert({ worker_id: "vercel-cron", last_seen: new Date().toISOString(), active: 0 })
