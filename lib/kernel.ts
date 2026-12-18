@@ -2806,7 +2806,11 @@ async function buildFillPlan(
       case "consent":
       case "choice": {
         // The bank may hold a human-confirmed answer that beats our default.
-        const recalled = recallAnswer(bank, item.label, scopeContext)
+        let recalled = recallAnswer(bank, item.label, scopeContext)
+        // A date field cannot hold "One month" or "Immediately": a bank answer with
+        // no digits for a date question made the date widget fail and left a required
+        // field empty (Ashby start-date rejections). Use the real date instead.
+        if (recalled && route.why === "date question" && !/\d/.test(recalled.answer)) recalled = null
         const value = recalled?.answer || route.value
         if (!value) {
           // A choice control with no preferred value still gets driven — the

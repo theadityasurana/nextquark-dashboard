@@ -42,9 +42,11 @@ async function requeueUnfinished(supabase: ReturnType<typeof createAdminClient>,
         .from("application_logs").select("id").eq("application_id", id).gte("timestamp", since)
         .ilike("message", "%clickSubmitButton: clicked=true%").limit(1)
       if (clicked && clicked.length > 0) continue
+      // The claim already counted this run as an attempt; a cut-off one must not spend it.
+      const { data: cur } = await supabase.from("live_application_queue").select("attempt_count").eq("id", id).maybeSingle()
       const { data } = await supabase
         .from("live_application_queue")
-        .update({ status: "pending", lease_owner: null, lease_expires_at: null, last_error: "Run reached the dispatcher time limit before Submit; starting it again" })
+        .update({ status: "pending", attempt_count: Math.max(0, (cur?.attempt_count ?? 1) - 1), lease_owner: null, lease_expires_at: null, last_error: "Run reached the dispatcher time limit before Submit; starting it again" })
         .eq("id", id).eq("status", "processing").eq("lease_owner", workerId)
         .select("id")
       if (data && data.length > 0) console.log(`[dispatch] REQUEUED ${id} at the time limit (no Submit yet)`)

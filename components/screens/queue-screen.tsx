@@ -672,7 +672,7 @@ export function QueueScreen() {
           if (!app.knockout_blocked && app.coverage_percent != null && app.coverage_percent < 100 && !(app.coverage_blocking_missing?.length)) signals.push(<span key="cov" className={`${chip} border-border text-muted-foreground`}>{app.coverage_percent}% fillable</span>)
           if (app.confirmation_id) signals.push(<span key="conf" className={`${chip} border-success/25 bg-success/10 font-mono text-success`}><Receipt className="h-2.5 w-2.5 shrink-0" /><span className="truncate">{app.confirmation_id}</span></span>)
           if (app.failed_step && app.status === 'failed') signals.push(<span key="fs" className={`${chip} border-destructive/25 text-destructive`}><XCircle className="h-2.5 w-2.5 shrink-0" />Failed at {stepLabel(app.failed_step)}</span>)
-          if (app.attempt_count > 0) signals.push(<span key="att" className={`${chip} ${app.status === 'failed' ? 'border-destructive/25 text-destructive' : 'border-orange-500/25 text-orange-500'}`}>Attempt {app.attempt_count}/{app.max_attempts || 2}{app.last_error && app.status === 'pending' ? ' · retrying' : ''}</span>)
+          if (app.attempt_count > 0) signals.push(<span key="att" className={`${chip} ${app.status === 'failed' ? 'border-destructive/25 text-destructive' : 'border-orange-500/25 text-orange-500'}`}>Attempt {app.attempt_count}/{retriesEnabled ? maxAttempts : 1}{app.last_error && app.status === 'pending' ? ' · retrying' : ''}</span>)
           return (
             <div key={app.id} className="group cursor-pointer transition-colors hover:bg-muted/40" onClick={() => setSelectedApp(app)}>
               <div className="flex flex-col gap-2 px-5 py-3 lg:flex-row lg:items-center lg:gap-4">
