@@ -88,6 +88,17 @@ export function monthlyFromInterval(amount: number, count: number, interval: str
   }
 }
 
+/**
+ * When a Dodo payment was actually charged. Dodo stamps `created_at` when a renewal is INITIATED;
+ * UPI autopay renewals (India) are debited up to ~1.5 days later, and `payment.succeeded` carries that
+ * moment. Use it when it is later than the initiation time, otherwise keep Dodo's own timestamp.
+ */
+export function chargedAt(createdAt: string, succeededAt: string | undefined): string {
+  if (!succeededAt) return createdAt
+  const c = Date.parse(createdAt), s = Date.parse(succeededAt)
+  return Number.isFinite(c) && Number.isFinite(s) && s > c ? new Date(s).toISOString() : createdAt
+}
+
 export interface DodoSub {
   subscriptionId: string
   userId: string | null
@@ -95,7 +106,7 @@ export interface DodoSub {
   lastAmountUSD: number
 }
 
-export async function loadDodo(db: Db): Promise<{ charges: Charge[]; subs: Map<string, DodoSub> }> {
+export async function loadDodo(db: Db): Promise<{ charges: Charge[]; subs: Map<string, DodoSub>; paidAt: Map<string, string> }> {
   const [events, webSubs] = await Promise.all([
     pageAll<{ webhook_id: string; event_type: string; user_id: string | null; received_at: string; payload: any }>((a, b) =>
       db.from("web_billing_events").select("webhook_id, event_type, user_id, received_at, payload").order("received_at").range(a, b)),
@@ -106,8 +117,10 @@ export async function loadDodo(db: Db): Promise<{ charges: Charge[]; subs: Map<s
   const charges: Charge[] = []
   const subs = new Map<string, DodoSub>()
   const seen = new Set<string>()
+  const paidAt = new Map<string, string>() // payment id -> when it was actually charged
   for (const e of events) {
     const d = e.payload?.data ?? {}
+    if (e.event_type === "payment.succeeded" && d.payment_id) paidAt.set(d.payment_id, e.payload?.timestamp ?? e.received_at)
     const subId: string = d.subscription_id ?? ""
     const cents = Number(d.recurring_pre_tax_amount)
     if (!subId || !Number.isFinite(cents)) continue
@@ -135,7 +148,7 @@ export async function loadDodo(db: Db): Promise<{ charges: Charge[]; subs: Map<s
     }, usd, 0))
     seen.add(subId)
   }
-  return { charges, subs }
+  return { charges, subs, paidAt }
 }
 
 export async function loadAppPayments(db: Db, playUsers: Set<string>): Promise<Charge[]> {
@@ -213,7 +226,7 @@ export function playEstimates(rows: any[], recorded: Charge[], now = new Date())
 }
 
 /** Website charges straight from Dodo: real discount, tax, fee and net per payment. */
-async function dodoCharges(db: Db, dodo: DodoSummary): Promise<Charge[]> {
+async function dodoCharges(db: Db, dodo: DodoSummary, paidAt: Map<string, string>): Promise<Charge[]> {
   const { data } = await db.from("web_subscriptions").select("user_id, plan, dodo_subscription_id")
   // A Lifetime purchase is a one-time payment: it has no subscription, so it used to read as Pro.
   const { data: life } = await db.from("web_lifetime_members").select("user_id, dodo_payment_id")
@@ -229,7 +242,7 @@ async function dodoCharges(db: Db, dodo: DodoSummary): Promise<Charge[]> {
     const kind: Charge["kind"] = p.chargeType === "renewal" || seen.has(key) ? "renewal" : "new"
     seen.add(key)
     return {
-      id: p.id, at: p.at, userId: lifetimeUser ?? w?.user_id ?? null, source: "web" as const,
+      id: p.id, at: chargedAt(p.at, paidAt.get(p.id)), userId: lifetimeUser ?? w?.user_id ?? null, source: "web" as const,
       plan: lifetimeUser ? ("lifetime" as const) : planOf({ subscription_plan: w?.plan ?? null, subscription_type: "premium" }),
       kind, amount: p.total, currency: p.currency,
       usd: p.netUSD, grossUSD: p.grossUSD, taxUSD: p.taxUSD, feeUSD: p.feeUSD,
@@ -281,7 +294,7 @@ export async function loadLedger(db: Db): Promise<{ charges: Charge[]; dodoSubs:
     loadRazorpayPayments(db),
     dodoConfigured() ? loadDodoSummary().then((d) => { dodo = d }, (e) => { dodoError = e instanceof Error ? e.message : String(e) }) : null,
   ])
-  const web = dodo ? await dodoCharges(db, dodo) : hooks.charges
+  const web = dodo ? await dodoCharges(db, dodo, hooks.paidAt) : hooks.charges
   const rzp = razorpayCharges(rzpRows)
   const charges = [...web, ...rzp, ...app, ...playEstimates(playRows, app)]
   charges.sort((a, b) => a.at.localeCompare(b.at))
