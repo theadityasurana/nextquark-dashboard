@@ -404,6 +404,23 @@ const FUZZY_THRESHOLD = 0.5
  * A sensitive question never reaches the fuzzy tier — if there's no exact or
  * same-intent stored answer, it returns null and the caller must ask a human.
  */
+/**
+ * A date PART ("Start date year", "End date month") can only hold that part.
+ * The bank had collected "90 Days Notice", "20242024" and "11242026" under these
+ * labels (whatever a masked widget echoed back), and recall then refilled them,
+ * so every Greenhouse education row left "Start date year" open and the run died
+ * at the audit. Anything that is not a plausible year/month is not an answer.
+ */
+export function isPlausibleAnswerForQuestion(question: string, answer: string): boolean {
+  const q = question.toLowerCase()
+  const a = answer.trim()
+  if (/\bdate\b[^?]{0,12}\byear\b|^\s*(start|end)\s+year\b/.test(q)) return /^(19|20)\d{2}$/.test(a)
+  if (/\bdate\b[^?]{0,12}\bmonth\b|^\s*(start|end)\s+month\b/.test(q)) {
+    return /^(0?[1-9]|1[0-2])$/.test(a) || /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/i.test(a)
+  }
+  return true
+}
+
 export function recallAnswer(
   bank: ApplicationAnswer[],
   question: string,
@@ -433,7 +450,7 @@ export function recallAnswer(
 
   // Only answers whose scope covers the current employer/ATS are candidates.
   // Filtering up front rather than at each tier keeps every tier honest.
-  const inScope = bank.filter((a) => scopeMatches(a.scope, context))
+  const inScope = bank.filter((a) => scopeMatches(a.scope, context) && isPlausibleAnswerForQuestion(question, a.answer) && isPlausibleAnswerForQuestion(a.question, a.answer))
 
   // 1. Exact question text.
   const exact = inScope.find((a) => normalizeQuestion(a.question) === norm)
@@ -502,6 +519,8 @@ export function captureAnswer(
   // Returning the bank unchanged is the correct outcome: the caller may still
   // use the value for this one form, it simply does not persist.
   if (sensitive && !options?.rememberSensitive) return bank
+  // Never bank a value that cannot be what the question asks for.
+  if (!isPlausibleAnswerForQuestion(question, answer)) return bank
 
   const entry: ApplicationAnswer = {
     question: question.trim(),

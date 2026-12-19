@@ -2813,7 +2813,8 @@ async function buildFillPlan(
         // A date field cannot hold "One month" or "Immediately": a bank answer with
         // no digits for a date question made the date widget fail and left a required
         // field empty (Ashby start-date rejections). Use the real date instead.
-        if (recalled && route.why === "date question" && !/\d/.test(recalled.answer)) recalled = null
+        // "90 Days Notice" has digits but is still not a date, so require a date shape.
+        if (recalled && route.why === "date question" && !/\b\d{1,4}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{1,4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(recalled.answer)) recalled = null
         const value = recalled?.answer || route.value
         if (!value) {
           // A choice control with no preferred value still gets driven — the

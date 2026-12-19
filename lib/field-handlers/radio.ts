@@ -57,8 +57,24 @@ const labelFor = (r) => {
   }
   return r.closest('label');
 };
-const radios = Array.from(scope.querySelectorAll('input[type="radio"],[role="radio"]'))
+const RADIO_SEL = 'input[type="radio"],[role="radio"]';
+const pickRadios = (root) => Array.from(root.querySelectorAll(RADIO_SEL))
   .filter(r => rendered(r) || rendered(labelFor(r)));
+let radios = pickRadios(scope);
+
+// ─── The tagged node can sit BESIDE its options ───
+//
+// Ashby (and others) tag the question's label/legend or an inner wrapper, so the
+// options are siblings rather than descendants and the scope held none: the
+// "How did you hear", salary-band and state questions all returned
+// no-radios-found with their options plainly on screen. Climb to the nearest
+// ancestor that holds radios; the nearest one is this question's own block.
+if (!radios.length) {
+  let up = scope.parentElement;
+  for (let i = 0; i < 6 && up && up !== document.body && !radios.length; i++, up = up.parentElement) {
+    radios = pickRadios(up);
+  }
+}
 
 if (!radios.length) return { handled: true, filled: false, reason: 'no-radios-found' };
 

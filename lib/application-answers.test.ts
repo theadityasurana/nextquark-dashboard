@@ -224,3 +224,17 @@ describe("coverage", () => {
     expect(coverage([], []).percent).toBe(100)
   })
 })
+
+describe("date-part answers", () => {
+  it("rejects non-year answers for 'Start date year' and non-month for 'End date month'", async () => {
+    const { isPlausibleAnswerForQuestion, recallAnswer, captureAnswer } = await import("./application-answers")
+    expect(isPlausibleAnswerForQuestion("Start date year", "90 Days Notice")).toBe(false)
+    expect(isPlausibleAnswerForQuestion("Start date year", "20242024")).toBe(false)
+    expect(isPlausibleAnswerForQuestion("Start date year", "2022")).toBe(true)
+    expect(isPlausibleAnswerForQuestion("End date month", "2023")).toBe(false)
+    expect(isPlausibleAnswerForQuestion("End date month", "May")).toBe(true)
+    expect(captureAnswer([], "Start date year", "30 days")).toEqual([])
+    const bank = [{ question: "Start date year", answer: "90 Days Notice", source: "derived", state: "inferred", isSensitive: false } as any]
+    expect(recallAnswer(bank, "Start date year")).toBeNull()
+  })
+})
