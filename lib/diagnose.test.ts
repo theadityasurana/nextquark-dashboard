@@ -39,6 +39,19 @@ describe("diagnose", () => {
     expect(d.portalFault).toBe(false)
   })
 
+  it("does not call a rejected form an LLM failure because the page mentions 429 or an api key", () => {
+    const d = diagnose({
+      pageText: "Zip 94029 Ref 402-77 unauthorized access to api key page",
+      errors: ["Clicked Submit but no confirmation signal (inputs=4, urlMatch=false, textMatch=false)"],
+    })
+    expect(d.rootCause).not.toMatch(/LLM provider/)
+  })
+
+  it("still reads a provider refusal in our own errors", () => {
+    expect(diagnose({ errors: ["Gemini: 429 rate limit exceeded"] }).rootCause).toMatch(/LLM provider/)
+    expect(diagnose({ errors: ["OpenAI error: status 402 payment required"] }).rootCause).toMatch(/LLM provider/)
+  })
+
   it("treats a dead browser session as infra rather than a portal problem", () => {
     const d = diagnose({ errors: ["Target closed: websocket disconnected"] })
     expect(d.failureClass).toBe("infra")

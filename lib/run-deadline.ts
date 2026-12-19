@@ -21,6 +21,14 @@ export const pastRunCutoff = () => {
   return false
 }
 
+/** Milliseconds until the earliest cutoff; Infinity on a worker that has none. */
+export const msUntilRunCutoff = () => {
+  let least = Infinity
+  const now = Date.now()
+  for (const at of cutoffs.values()) least = Math.min(least, at - now)
+  return least
+}
+
 /** Throws, before anything irreversible, when the function is about to be cut off. */
 export function assertBeforeCutoff() {
   if (pastRunCutoff()) throw new Error(DEADLINE_MESSAGE)

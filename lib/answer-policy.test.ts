@@ -1266,6 +1266,16 @@ describe("lastResortAnswer", () => {
     expect(ask("Preferred team", "typeahead")).toBeNull()
     expect(ask("Preferred team", "select")).toBeNull()
   })
+  it("answers year, month, state and cover-letter fields that used to fail", () => {
+    const y = new Date().getFullYear()
+    expect(ask("Start date year")).toBe(String(y - 2))
+    expect(ask("End date year")).toBe(String(y))
+    expect(ask("Start date year", "select", ["2019", "2021", "2025"])).toBe("2025")
+    expect(ask("Start date month", "select", ["January", "February"])).toBe("January")
+    expect(ask("Which state, province, or region do you currently live in?")).toBe("California")
+    expect(lastResortAnswer({ label: "State", kind: "text", options: [] }, { location: "Austin, Texas, USA" })).toBe("Texas")
+    expect(ask("Cover Letter", "textarea")).toBe("Engineer.")
+  })
   it("types a query into a location or country search box", () => {
     expect(ask("Country", "typeahead")).toBe("India")
     expect(ask("Location (City)", "typeahead")).toBe("Bangalore")

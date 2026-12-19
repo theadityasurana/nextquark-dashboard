@@ -1,5 +1,6 @@
 import { createAdminClient } from "./supabase/admin"
-import { assertBeforeCutoff } from "./run-deadline"
+import { makeTextPdf } from "./simple-pdf"
+import { assertBeforeCutoff, msUntilRunCutoff, DEADLINE_MESSAGE } from "./run-deadline"
 import { pickActiveKey, clearPickedKey, markKeyBlocked, BILLING_BLOCK_RE } from "./kernel-keys"
 import axios from "axios"
 import Kernel, { ConflictError, RateLimitError, APIError } from "@onkernel/sdk"
@@ -993,6 +994,57 @@ return { uploaded: false, method: 'none', error: lastErr.slice(0, 300) };
     }
     await reportKernelBillingBlock(err instanceof Error ? err.message : String(err)).catch(() => {})
     return { uploaded: false, method: "none" }
+  }
+}
+
+// ─── attachSupportingFiles: never leave a file box empty ───
+//
+// A form that asks for a cover letter, transcript or "other documents" blocked the
+// submit because the fallback could not produce a file. Completion comes first, so
+// every EMPTY file input that is not the résumé gets one: a cover-letter PDF built
+// from the candidate's own text for cover-letter boxes, the résumé for everything
+// else. Inputs that already hold a file are left alone.
+async function attachSupportingFiles(
+  kernelClient: InstanceType<typeof Kernel>,
+  sessionId: string,
+  cover: { buffer: Buffer; name: string },
+  other: { buffer: Buffer; name: string; mime: string } | null,
+  applicationId?: string
+): Promise<number> {
+  try {
+    const res = await kernelClient.browsers.playwright.execute(sessionId, {
+      code: `
+const COVER = { name: ${JSON.stringify(cover.name)}, mimeType: 'application/pdf', buffer: Buffer.from(${JSON.stringify(cover.buffer.toString("base64"))}, 'base64') };
+const OTHER = ${other ? `{ name: ${JSON.stringify(other.name)}, mimeType: ${JSON.stringify(other.mime)}, buffer: Buffer.from(${JSON.stringify(other.buffer.toString("base64"))}, 'base64') }` : "null"};
+const inputs = page.locator('input[type="file"]');
+const n = await inputs.count();
+let attached = 0;
+const labels = [];
+for (let i = 0; i < n; i++) {
+  const info = await inputs.nth(i).evaluate((el) => {
+    let t = [el.name, el.id, el.getAttribute('aria-label')].join(' ');
+    let node = el;
+    for (let k = 0; k < 4 && node; k++) { node = node.parentElement; if (node) t += ' ' + (node.innerText || '').slice(0, 160); }
+    return { text: t.toLowerCase(), has: !!(el.files && el.files.length) };
+  }).catch(() => null);
+  if (!info || info.has) continue;
+  const isCover = /cover\\s*letter|motivation/.test(info.text);
+  const isResume = /resume|r\\u00e9sum\\u00e9|\\bcv\\b|curriculum/.test(info.text) && !isCover && !/transcript/.test(info.text);
+  if (isResume) continue;
+  const file = isCover ? COVER : (OTHER || COVER);
+  try { await inputs.nth(i).setInputFiles(file); attached++; labels.push(info.text.slice(0, 40)); } catch (e) {}
+}
+return { attached, labels };
+`,
+      timeout_sec: 60,
+    })
+    const r = (res.result as any) || { attached: 0 }
+    if (applicationId && r.attached) {
+      await persistLog(applicationId, "warn", `FALLBACK attached a file to ${r.attached} empty file box(es) (cover letter / transcript / other documents)`)
+    }
+    return r.attached || 0
+  } catch {
+    return 0
   }
 }
 
@@ -7545,6 +7597,20 @@ return await page.evaluate(async () => {
               }
             }
             if (detectCaptcha(allAgentText) || detectOtp(allAgentText)) return
+            // Every model failed (quota, rate limit): never leave a required field
+            // empty for that. Fill a plain answer shaped by the label through the
+            // typed handler, which needs no model.
+            if (!r.ok && !ledger.isSettled(field.key) && field.required !== false) {
+              const inv = formInventory.find(i => i.key === field.key)
+              const plain = lastResortAnswer({ label, kind: inv?.kind || 'text', options: inv?.options || [] }, userData)
+              if (plain) {
+                const g = await fillFieldWithHandler(kernelClient, sid, field.key, label, plain, portalType, applicationId, field.label)
+                if (g.filled) {
+                  progressed = true; ledger.settle(field.key)
+                  if (applicationId) await persistLog(applicationId, 'warn', `FALLBACK for "${label.slice(0, 50)}" ← "${plain.slice(0, 40)}" (no model could drive it)`)
+                }
+              }
+            }
           }
 
           // ─── Out of attempts ───
@@ -8041,6 +8107,17 @@ return await page.evaluate(async () => {
         }
       }
 
+      {
+        const letter = String((userData as any).coverLetter || "").trim() ||
+          `Dear Hiring Team,\n\nI am excited to apply for the ${userData.jobTitle || "open"} role${userData.companyName ? ` at ${userData.companyName}` : ""}. ${userData.bio || "My background and experience line up well with what the team needs"}.\n\nI would welcome the chance to discuss how I can contribute.\n\nSincerely,\n${userData.firstName || ""} ${userData.lastName || ""}`.trim()
+        await attachSupportingFiles(
+          kernelClient, sessionId,
+          { buffer: makeTextPdf(letter), name: "Cover Letter.pdf" },
+          resumeBuffer && resumeFileName ? { buffer: resumeBuffer, name: resumeFileName, mime: resumeMimeType } : null,
+          applicationId
+        )
+      }
+
       run?.begin("audit")
       const finalAudit = await auditForm(kernelClient, sessionId, applicationId, !!preFillResults.resume)
 
@@ -8217,10 +8294,19 @@ return await page.evaluate(async () => {
             // a submission that exists on their side and never completed on ours.
             // The session timeout above is sized to outlast this.
             // Five minutes: some codes take far longer than the usual seconds to arrive.
-            let code = await fetchOtpViaApi(applicationId || "", otpAddress, 300000, {
+            // On the serverless dispatcher the wait must end before the function
+            // does. A run that sat here past the cutoff was killed with its Submit
+            // answered 428 (code needed, application NOT accepted) and was filed as
+            // "Submit was clicked, but the run was cut off". Out of time: stop with
+            // the deadline error, and the row goes back in the queue for a new
+            // Submit, which sends a new code.
+            const codeWaitMs = Math.min(300000, msUntilRunCutoff() - 8_000)
+            if (codeWaitMs < 20_000) throw new Error(DEADLINE_MESSAGE)
+            let code = await fetchOtpViaApi(applicationId || "", otpAddress, codeWaitMs, {
               sinceMs: requestedAt,
               company: companyHint,
             })
+            if (!code && msUntilRunCutoff() < 10_000) throw new Error(DEADLINE_MESSAGE)
             if (!code) {
               captchaUnresolved = true
               if (applicationId) {

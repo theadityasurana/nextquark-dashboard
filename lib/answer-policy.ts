@@ -1645,6 +1645,45 @@ export function shortenForSingleLine(value: string, limit = 200): string {
 const CHOICE_SHAPES = new Set<string>(["select", "multiselect", "radio", "checkbox", "typeahead", "buttons", "checkboxgroup"])
 
 /**
+ * Year, month and place answers for the fallback path. A year box ("Start date
+ * year", "End date year", "Graduation year") used to get a whole ISO date or "Yes",
+ * which no year dropdown accepts, so the run failed with "all models exhausted"
+ * on a field any person fills in two seconds.
+ */
+function fallbackTimeOrPlace(label: string, options: string[], userData: any): string | null {
+  const l = label.toLowerCase()
+  const pick = (want: (o: string) => boolean) => (options.length ? options.find(want) ?? null : null)
+  const thisYear = new Date().getFullYear()
+
+  if (/\byear\b/.test(l) && /(start|from|begin|end|to\b|until|graduat|complet|finish|date|attend)/.test(l)) {
+    const isEnd = /(end|to\b|until|graduat|complet|finish)/.test(l) && !/start|from|begin/.test(l)
+    const year = isEnd ? thisYear : thisYear - 2
+    if (options.length) {
+      const exact = pick((o) => o.trim() === String(year))
+      if (exact) return exact
+      const years = options.map((o) => ({ o, n: parseInt(o.replace(/\D/g, ""), 10) })).filter((x) => x.n > 1900 && x.n < 2100)
+      if (years.length) return years.sort((a, b) => Math.abs(a.n - year) - Math.abs(b.n - year))[0].o
+      return null
+    }
+    return String(year)
+  }
+  if (/\bmonth\b/.test(l) && /(start|from|begin|end|to\b|until|graduat|date)/.test(l)) {
+    const month = /(end|to\b|until|graduat)/.test(l) && !/start|from|begin/.test(l) ? "June" : "January"
+    return options.length ? pick((o) => o.toLowerCase().startsWith(month.slice(0, 3).toLowerCase())) : month
+  }
+  if (/\b(state|province|region|county)\b/.test(l) && !/united states|country|statement/.test(l)) {
+    const parts = String(userData?.location || "").split(",").map((x: string) => x.trim()).filter(Boolean)
+    const guess = String(userData?.state || (parts.length >= 3 ? parts[1] : "")).trim()
+    if (options.length) {
+      const hit = guess ? pick((o) => o.toLowerCase().includes(guess.toLowerCase()) || guess.toLowerCase().includes(o.toLowerCase())) : null
+      return hit ?? null
+    }
+    return guess || "California"
+  }
+  return null
+}
+
+/**
  * An answer for a required field nothing else could answer. Test runs aim for a
  * completed submit, so an imperfect answer beats a blank, which the form rejects.
  * No model call is involved, so this works with every provider rate-limited.
@@ -1658,6 +1697,9 @@ export function lastResortAnswer(
   const shape = shapeOf(field.kind)
   if (shape === "file") return null
   const label = (field.label || "").toLowerCase()
+
+  const timeOrPlace = fallbackTimeOrPlace(field.label || "", field.options || [], userData)
+  if (timeOrPlace) return timeOrPlace
 
   if (field.options?.length) {
     const favorable = favorableAnswer(field.label, field.options)
@@ -1688,6 +1730,9 @@ export function lastResortAnswer(
   if (/notice period/.test(label)) return "30 days"
   if (/\bgpa\b|grade point/.test(label)) return "3.5"
   if (/years|how many|how much|number of|\bscore\b/.test(label) || field.kind === "number") return "3"
+  if (/cover letter|letter of|motivation|introduce yourself|about yourself/.test(label)) {
+    return userData?.coverLetter || userData?.bio || "I am very interested in this role. My background and experience line up well with what the team needs, and I would welcome the chance to talk it through."
+  }
   if (/date|when|start/.test(label) || field.kind === "date") return new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   if (/city|location|address|where/.test(label)) return userData?.location || "Bangalore, India"
   if (/country/.test(label)) return "India"

@@ -29,6 +29,14 @@ export function placeholderAnswer(label: string, kind: string, ctx: PlaceholderC
   if (k === "url" || /\b(url|link|website|portfolio|github|linkedin|loom|youtube|video)\b/.test(l)) {
     return ctx.link || "https://www.linkedin.com"
   }
+  if (/\byear\b/.test(l) && /(start|from|begin|end|to\b|until|graduat|complet|finish|date)/.test(l)) {
+    const y = new Date(ctx.now ?? Date.now()).getFullYear()
+    return String(/(end|to\b|until|graduat|complet|finish)/.test(l) && !/start|from|begin/.test(l) ? y : y - 2)
+  }
+  if (/\b(state|province|region)\b/.test(l) && !/country|statement/.test(l)) return "California"
+  if (/cover letter|motivation/.test(l)) {
+    return `I am excited about ${role} at ${company}. My background lines up well with what this position needs, and I would welcome the chance to discuss it in more detail.`
+  }
   if (k === "date" || /\b(date|when can you start|start date|available from)\b/.test(l)) {
     const d = new Date(ctx.now ?? Date.now())
     d.setDate(d.getDate() + 14)

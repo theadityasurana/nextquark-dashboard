@@ -76,7 +76,13 @@ const LOGIN_RE = /sign in to (continue|apply)|create an account|log ?in to apply
 const SSO_RE = /accounts\.google\.com|login\.microsoftonline\.com|okta\.com|onelogin\.com|auth0\.com/i
 const PORTAL_ERROR_RE = /internal server error|service unavailable|502 bad gateway|503|something went wrong|temporarily unavailable/i
 const INFRA_RE = /econnreset|etimedout|socket hang up|proxy|browser (session|has been) (closed|disconnected)|target closed|cdp|websocket|out of memory|oom/i
-const LLM_RE = /rate limit|429|quota|insufficient_quota|402|api key|unauthorized|model .{0,20}not found/i
+/**
+ * A model provider refusing us. Matched only against OUR error strings, never the
+ * page text, and never on bare numbers: "402" and "429" used to match inside zip
+ * codes, ids and URLs on the page, so a form that was simply rejected got filed as
+ * "An LLM provider call failed" with the advice to check provider keys.
+ */
+const LLM_RE = /\b(rate[ -]?limit(ed)?|too many requests|insufficient_quota|exceeded your (current )?quota|quota (exceeded|exhausted)|invalid api key|api key (is )?(not valid|invalid|missing)|model .{0,20}not found)\b|\b(status|http|error|code)[ :=]*(402|429)\b/i
 
 /**
  * A refusal from the BROWSER provider, not a model provider.
@@ -179,7 +185,7 @@ export function diagnose(s: RunSignals): Diagnosis {
     }
   }
 
-  if (s.llmError || LLM_RE.test(haystack)) {
+  if (s.llmError || LLM_RE.test((s.errors ?? []).join(" "))) {
     return {
       failureClass: "infra",
       rootCause: "An LLM provider call failed (quota, rate limit, or bad key).",

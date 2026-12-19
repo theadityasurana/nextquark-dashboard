@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { after, NextRequest, NextResponse } from "next/server"
 import { LEASE_SECONDS, runClaimedApplication } from "@/lib/application-runner"
 import { reconcileSubmissionsFromEmail } from "@/lib/submission-email"
+import { submitMayHaveLanded } from "@/lib/submit-landed"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { kernelFreeSlots, closeOrphanBrowsers } from "@/lib/kernel-capacity"
 import { kernelCreditGate } from "@/lib/kernel-credit-gate"
@@ -40,10 +41,13 @@ const REQUEUE_SECONDS = maxDuration - 20
 async function requeueUnfinished(supabase: ReturnType<typeof createAdminClient>, ids: string[], workerId: string, since: string) {
   for (const id of ids) {
     try {
-      const { data: clicked } = await supabase
-        .from("application_logs").select("id").eq("application_id", id).gte("timestamp", since)
-        .ilike("message", "%clickSubmitButton: clicked=true%").limit(1)
-      if (clicked && clicked.length > 0) continue
+      // Only a Submit the portal may really have accepted is left alone. One
+      // answered 428 (emailed code needed) was not accepted, so it is requeued.
+      const { data: submitLogs } = await supabase
+        .from("application_logs").select("message").eq("application_id", id).gte("timestamp", since)
+        .or("message.ilike.%Submit click: clicked=true%,message.ilike.%Resubmitted after entering the code%")
+        .order("timestamp", { ascending: true }).limit(50)
+      if (submitMayHaveLanded((submitLogs ?? []).map((l) => String(l.message)))) continue
       const sessionId = runSessionFor(id)
       if (sessionId) {
         // Close this run's browser now; its own cleanup may not finish before the function is killed.
