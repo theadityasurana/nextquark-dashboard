@@ -119,6 +119,21 @@ export function WebsiteFunnels({ refreshKey, range }: { refreshKey: number; rang
       </Panel>
 
       <Panel>
+        <PanelHeader title="Plans page promo banner" description="The banner above the plans (Settings → Switches → Plans page banner). Tracked by the coupon code shown on it" />
+        <Funnel steps={[
+          { name: "Saw the banner", ...get("promo_banner_view"), note: "Counted once per visit" },
+          { name: "Tapped to copy the code", ...get("promo_code_copy"), note: "Also saves the code so checkout applies it" },
+          { name: "Clicked the banner button", ...get("promo_banner_cta_click"), note: "Only if the banner has a button" },
+          { name: "Went to the payment step", ...get("checkout_start"), note: "Anyone from the plans page, not only banner viewers · see Sales & Outreach → Checkout" },
+        ]} />
+        <div className="grid grid-cols-1 divide-y divide-border border-t border-border md:grid-cols-3 md:divide-x md:divide-y-0">
+          <Breakdown title="Banner seen, by code" rows={src.promo_banner_view ?? []} label={(s) => s} />
+          <Breakdown title="Code copied, by code" rows={src.promo_code_copy ?? []} label={(s) => s} />
+          <Breakdown title="Button clicked, by code" rows={src.promo_banner_cta_click ?? []} label={(s) => s} />
+        </div>
+      </Panel>
+
+      <Panel>
         <PanelHeader title="By day" description={data?.since ? `Since ${new Date(data.since).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} (tracking started 7 Dec 2026)` : "Tracking started 7 Dec 2026"} />
         <div className="h-64 px-2 pb-4">
           <ResponsiveContainer width="100%" height="100%">
@@ -131,6 +146,7 @@ export function WebsiteFunnels({ refreshKey, range }: { refreshKey: number; rang
               <Bar dataKey="exit_popup_click" name="Popup clicks" fill={SERIES[0]} radius={[3, 3, 0, 0]} />
               <Bar dataKey="job_lists_view" name="Job lists page views" fill={SERIES[1]} radius={[3, 3, 0, 0]} />
               <Bar dataKey="upgrade_cta_click" name={`"Get started" clicks`} fill={SERIES[2]} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="promo_code_copy" name="Promo code copied" fill={SERIES[4] ?? SERIES[1]} radius={[3, 3, 0, 0]} />
               <Bar dataKey="checkout_start" name="Sent to payment" fill={SERIES[3]} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
