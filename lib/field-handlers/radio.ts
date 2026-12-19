@@ -69,10 +69,26 @@ let radios = pickRadios(scope);
 // "How did you hear", salary-band and state questions all returned
 // no-radios-found with their options plainly on screen. Climb to the nearest
 // ancestor that holds radios; the nearest one is this question's own block.
+//
+// The nearest ancestor can hold SEVERAL questions' radios (Ashby stacks them in one
+// wrapper). Taking them all made "How did you hear about Hadrian?" report the
+// work-authorisation radio as its own, "already-selected", and the real question
+// was left empty. So the climb keeps one radio GROUP only: when the ancestor holds
+// more than one, take the first group that follows the tagged node in the page,
+// since a question's label comes before its options.
 if (!radios.length) {
+  const groupKey = (r) => r.name || r.closest('fieldset,[role="radiogroup"]') || r.parentElement;
   let up = scope.parentElement;
   for (let i = 0; i < 6 && up && up !== document.body && !radios.length; i++, up = up.parentElement) {
-    radios = pickRadios(up);
+    const found = pickRadios(up);
+    if (!found.length) continue;
+    const keys = [];
+    found.forEach(r => { const k = groupKey(r); if (!keys.includes(k)) keys.push(k); });
+    if (keys.length === 1) { radios = found; break; }
+    const after = found.filter(r => (host.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    if (!after.length) break;
+    const firstKey = groupKey(after[0]);
+    radios = after.filter(r => groupKey(r) === firstKey);
   }
 }
 
