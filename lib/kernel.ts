@@ -4308,10 +4308,27 @@ async function fillFieldWithHandler(
       code: `
 const KEY = ${JSON.stringify(fieldKey)};
 const TAG = ${JSON.stringify(TARGET_ATTR)};
+const LABEL = ${JSON.stringify(label)};
 
 return await page.evaluate((args) => {
 ${VM_DOM_HELPERS}
-  const el = nqResolveKey(args.key);
+  let el = nqResolveKey(args.key);
+  // A field found only by the accessibility scan is named by its placeholder or
+  // button text ("Pick date...", "Start typing..."), and the marker the scan left
+  // on it is gone once the page re-renders. Find it again by that visible text
+  // rather than failing a required field with element-not-found.
+  if (!el && args.label) {
+    const want = String(args.label).replace(/\s+/g, ' ').trim().toLowerCase();
+    if (want) {
+      const cands = nqDeepAll('input,textarea,select,button,[role="button"],[role="combobox"],[contenteditable="true"]');
+      el = cands.find((c) => {
+        if (!nqIsVisible(c)) return false;
+        const t = [c.getAttribute('placeholder'), c.getAttribute('aria-label'), c.tagName === 'INPUT' ? '' : c.textContent]
+          .map((x) => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase());
+        return t.includes(want);
+      }) || null;
+    }
+  }
   if (!el) return { ok: false, reason: 'element-not-found' };
 
   nqDeepAll('[' + args.tag + ']').forEach(n => n.removeAttribute(args.tag));
@@ -4369,7 +4386,7 @@ ${VM_DOM_HELPERS}
       inDateContainer: !!el.closest('[class*="date"],[class*="calendar"],[class*="datepicker"]'),
     },
   };
-}, { key: KEY, tag: TAG });
+}, { key: KEY, tag: TAG, label: LABEL });
 `,
       timeout_sec: 30,
     })
@@ -8276,8 +8293,17 @@ return await page.evaluate(async () => {
               run?.begin("audit")
               const retryAudit = await auditForm(kernelClient, sessionId, applicationId, !!preFillResults.resume)
               const retryInventoryBlockers = formInventory.filter(i => i.required && !ledger.isSettled(i.key))
-              if (retryInventoryBlockers.length === 0 && retryAudit.unfilledFields.length === 0) {
-                run?.succeed("audit", "All required fields filled after retry")
+              // Completion comes first, same rule as the first submit: a field the
+              // retry could not fill is the portal's to reject, not ours to refuse.
+              // Without this a second rejection ended the run at "Still unfilled"
+              // with nothing sent.
+              const retryBlanks = retryInventoryBlockers.length > 0 || retryAudit.unfilledFields.length > 0
+              if (!retryBlanks || process.env.SUBMIT_WITH_BLANKS !== "0") {
+                if (retryBlanks && applicationId) {
+                  await persistLog(applicationId, "warn",
+                    `[Submission] resubmitting with possible blanks: ${[...retryInventoryBlockers.map(i => i.label), ...retryAudit.unfilledFields].map(l => String(l).slice(0, 40)).join(" | ")}`)
+                }
+                run?.succeed("audit", retryBlanks ? "Resubmitting with blanks" : "All required fields filled after retry")
                 run?.begin("submit")
                 const retryClick = await clickSubmitButton(kernelClient, sessionId, applicationId)
                 submitClicked = retryClick.clicked

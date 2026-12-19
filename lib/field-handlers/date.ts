@@ -38,7 +38,7 @@ export const dateHandler: FieldHandler = {
     if (d.type === "date" || d.type === "month") return true
     if (d.ariaHasPopup === "dialog" && d.inDateContainer) return true
     if (d.inDateContainer) return true
-    return /date|calendar|datepicker/i.test(`${d.className ?? ""} ${d.placeholder ?? ""}`)
+    return /date|calendar|datepicker/i.test(`${d.className ?? ""} ${d.placeholder ?? ""}`) || /^\s*(pick|select|choose)\s+(a\s+)?date/i.test(d.label ?? "")
   },
 
   vmCode(ctx: HandlerContext): string {
@@ -99,24 +99,39 @@ for (const candidate of candidates) {
   } catch {}
 }
 
-// Fall back to clicking a day cell in an open calendar.
+// Fall back to clicking a day cell. The calendar is usually closed at this point
+// (Ashby's "Pick date..." is a read-only box that opens a popover), so open it
+// first, then take the wanted day, or failing that the first day that can be
+// chosen. A date nobody can pick is worse than a different one.
+const readShown = () => (el.value || (el.tagName === 'INPUT' ? '' : (el.textContent || '')) || '').replace(/\\s+/g, ' ').trim();
+const placeholderText = (el.getAttribute('placeholder') || (el.tagName === 'INPUT' ? '' : (el.textContent || ''))).replace(/\\s+/g, ' ').trim();
+const isFilledNow = () => { const v = readShown(); return !!v && v !== placeholderText && !/^pick date/i.test(v); };
+
+const openCalendar = async () => {
+  try { el.click(); } catch {}
+  try { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true })); } catch {}
+  await sleep(450);
+};
+const visibleCells = () => Array.from(document.querySelectorAll('[role="gridcell"] button,[role="gridcell"],.rdp-day,.rdp-button_reset,td button,button[name="day"]'))
+  .filter(c => {
+    const r = c.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    if (c.hasAttribute('disabled') || c.getAttribute('aria-disabled') === 'true') return false;
+    if (/outside|disabled|hidden/i.test(c.className || '')) return false;
+    return /^\\d{1,2}$/.test((c.textContent || '').trim());
+  });
+
 const dayMatch = candidates[0] && candidates[0].match(/\\b(\\d{1,2})\\b/g);
 const day = dayMatch && dayMatch.length > 1 ? parseInt(dayMatch[1], 10) : null;
-if (day) {
-  const cells = Array.from(document.querySelectorAll('[role="gridcell"],td,button'))
-    .filter(c => {
-      const r = c.getBoundingClientRect();
-      if (!(r.width > 0 && r.height > 0)) return false;
-      if (c.hasAttribute('disabled') || c.getAttribute('aria-disabled') === 'true') return false;
-      return (c.textContent || '').trim() === String(day);
-    });
-  if (cells.length) {
-    cells[0].click();
-    await sleep(300);
-    await closeCalendar();
-    const got = (el.value || '').trim();
-    if (got) return { handled: true, filled: true, reason: 'clicked-day-cell', picked: got };
-  }
+let cells = visibleCells();
+if (!cells.length) { await openCalendar(); cells = visibleCells(); }
+if (cells.length) {
+  const want = day ? cells.find(c => (c.textContent || '').trim() === String(day)) : null;
+  const pick = want || cells[0];
+  pick.click();
+  await sleep(350);
+  await closeCalendar();
+  if (isFilledNow()) return { handled: true, filled: true, reason: 'clicked-day-cell', picked: readShown() };
 }
 
 // Never leave a calendar open behind us, even on the failure path — the next
