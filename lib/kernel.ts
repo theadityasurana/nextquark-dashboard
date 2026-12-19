@@ -253,18 +253,20 @@ async function ensureResidentialProxy(
   if (cached) return cached
 
   const name = `nq-res-${iso.toLowerCase()}`
+  // List first: creating unconditionally piled up duplicate configs (10 for IN,
+  // 8 for GB) because concurrent workers each missed the in-memory cache.
+  try {
+    const raw: any = await (kernel as any).proxies.list()
+    const list: any[] = Array.isArray(raw) ? raw : (raw?.data ?? raw?.proxies ?? raw?.items ?? [])
+    const hits = list.filter((x) => x?.name === name && (!x.status || x.status === "available"))
+    // Newest check first: the most recently verified config is least likely to be pruned.
+    hits.sort((a, b) => String(b.last_checked || "").localeCompare(String(a.last_checked || "")))
+    if (hits[0]?.id) { residentialProxyIds.set(iso, hits[0].id); return hits[0].id }
+  } catch {}
   try {
     const p: any = await (kernel as any).proxies.create({ type: "residential", name, config: { country: iso } })
     if (p?.id) { residentialProxyIds.set(iso, p.id); return p.id }
-  } catch (err) {
-    // Already created by an earlier run or another worker — find it by name.
-    try {
-      const raw: any = await (kernel as any).proxies.list()
-      const list: any[] = Array.isArray(raw) ? raw : (raw?.data ?? raw?.proxies ?? raw?.items ?? [])
-      const hit = list.find((x) => x?.name === name)
-      if (hit?.id) { residentialProxyIds.set(iso, hit.id); return hit.id }
-    } catch {}
-  }
+  } catch {}
   return null
 }
 
@@ -6255,6 +6257,23 @@ export async function fillJobApplicationWithKernel(
       try {
         kernelBrowser = await kernelClient.browsers.create(sessionParams)
       } catch (err) {
+        // A cached proxy id can go stale (config pruned/deleted) → 400 "proxy not found".
+        // Re-resolve once; if that still fails, run without the proxy rather than fail.
+        if (sessionParams.proxy_id && /proxy not found/i.test(String((err as any)?.message || ""))) {
+          const staleId = sessionParams.proxy_id
+          for (const [k, v] of residentialProxyIds) if (v === staleId) residentialProxyIds.delete(k)
+          const fresh = await ensureResidentialProxy(kernelClient, (resolvePhoneCountry(userData).iso || "us").toUpperCase())
+          if (fresh && fresh !== staleId) sessionParams.proxy_id = fresh
+          else delete sessionParams.proxy_id
+          if (applicationId) await persistLog(applicationId, "warn", `Residential proxy ${staleId} no longer exists — ${sessionParams.proxy_id ? "switched to " + sessionParams.proxy_id : "continuing on the default stealth proxy"}`)
+          try {
+            kernelBrowser = await kernelClient.browsers.create(sessionParams)
+          } catch (err2) {
+            if (!sessionParams.proxy_id) throw err2
+            delete sessionParams.proxy_id
+            kernelBrowser = await kernelClient.browsers.create(sessionParams)
+          }
+        } else {
         const forbidden = (err as any)?.status === 403 || /require[sd]? a paid plan/i.test(String((err as any)?.message || ""))
         if (!forbidden || !sessionParams.proxy_id) throw err
         const wantedProxyId = sessionParams.proxy_id
@@ -6283,6 +6302,7 @@ export async function fillJobApplicationWithKernel(
             await persistLog(applicationId, "warn",
               `Proxies are not available on this Kernel plan (create AND hot-swap both refused: ${String((swapErr as any)?.message || swapErr).slice(0, 80)}) — running on the shared stealth ISP exit IP, which Ashby and Lever have already flagged`)
           }
+        }
         }
       }
       sessionId = kernelBrowser.session_id
