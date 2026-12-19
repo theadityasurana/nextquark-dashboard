@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { IrisAdminGate, irisAdminFetch } from "@/components/iris-admin-gate"
 import { istString } from "@/lib/ist"
 import { SwipeCapCard, type SwipeCapRow } from "@/components/swipe-cap-card"
+import { PlansBannerCard, type PlansBannerRow } from "@/components/plans-banner-card"
 
 type Row = { key: string; enabled: boolean; updated_at: string; value?: SwipeCapRow["value"] }
 
@@ -193,6 +194,7 @@ function Switches() {
   return (
     <div className="space-y-5">
       <SwipeCapCard row={rows?.find(r => r.key === "swipe_cap")} onSaved={load} />
+      <PlansBannerCard row={rows?.find(r => r.key === "plans_banner") as PlansBannerRow | undefined} onSaved={load} />
       {SWITCHES.map(s => {
         const row = rows?.find(r => r.key === s.key)
         const on = row ? row.enabled : !s.defaultOff
