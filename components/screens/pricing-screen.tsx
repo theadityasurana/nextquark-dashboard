@@ -5,6 +5,7 @@ import { useState } from "react"
 import useSWR from "swr"
 import { formatCost } from "@/lib/run-cost"
 import { PLANS } from "@/lib/plans"
+import { matchesSubscriberFilter, type SubscriberFilter } from "@/lib/subscriber-filter"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
   Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis, Tooltip,
@@ -72,6 +73,7 @@ interface PaidUser {
   subscription_type: string | null
   plan: string | null
   state: "active" | "cancelled" | "grace" | "lapsed" | "free"
+  subscription_status: string | null
   subscription_start_date: string | null
   subscription_end_date: string | null
   region: "IN" | "INTL"; billing_period: "monthly" | "quarterly"; platform: string | null
@@ -203,9 +205,21 @@ export function PricingScreen() {
   ].filter((d) => d.value > 0)
 
   const [region, setRegion] = useState<"INTL" | "IN">("INTL")
+  const [subscriberFilter, setSubscriberFilter] = useState<SubscriberFilter>("all")
   const subBar = region === "INTL" ? intlSubBar : inSubBar
   const revBar = region === "INTL" ? intlRevBar : inRevBar
   const fmtRegion = region === "INTL" ? fmtUSD : fmtINR
+  const filterCount = (filter: SubscriberFilter) => paidUsers.filter((u) => matchesSubscriberFilter(u, filter)).length
+  const visibleSubscribers = paidUsers.filter((u) => matchesSubscriberFilter(u, subscriberFilter))
+  const subscriberFilters: { value: SubscriberFilter; label: string }[] = [
+    { value: "all", label: `All · ${filterCount("all")}` },
+    { value: "upcoming", label: `Upcoming · ${filterCount("upcoming")}` },
+    { value: "active", label: `Active · ${filterCount("active")}` },
+    { value: "cancelled", label: `Cancelled · ${filterCount("cancelled")}` },
+    { value: "expired", label: `Ended · ${filterCount("expired")}` },
+    { value: "lifetime", label: `Lifetime · ${filterCount("lifetime")}` },
+    { value: "grace", label: `Grace · ${filterCount("grace")}` },
+  ]
 
   if (isLoading) {
     return (
@@ -381,7 +395,10 @@ export function PricingScreen() {
 
       <Section title="Subscribers" description="Everyone on a paid plan, including lapsed accounts">
         <Panel>
-          <PanelHeader title="Paid subscribers" description={`${paid.toLocaleString()} active · ${paidUsers.length.toLocaleString()} listed`} />
+          <PanelHeader title="Paid subscribers" description={`${paid.toLocaleString()} active · ${visibleSubscribers.length.toLocaleString()} shown · ${paidUsers.length.toLocaleString()} listed`} />
+          <div className="overflow-x-auto border-b border-border px-4 py-2.5">
+            <Segmented value={subscriberFilter} onChange={setSubscriberFilter} options={subscriberFilters} />
+          </div>
           <div className="max-h-[520px] overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-card">
@@ -397,7 +414,7 @@ export function PricingScreen() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {paidUsers.map((user) => {
+                {visibleSubscribers.map((user) => {
                   const plan    = user.plan ?? "free"
                   const isIN    = user.region === "IN"
                   const isLifetime = plan === "lifetime"
@@ -446,6 +463,7 @@ export function PricingScreen() {
               </tbody>
             </table>
             {paidUsers.length === 0 && <EmptyState icon={Users} title="No paid subscribers yet" />}
+            {paidUsers.length > 0 && visibleSubscribers.length === 0 && <EmptyState icon={Users} title="No subscribers in this filter" />}
           </div>
         </Panel>
 
