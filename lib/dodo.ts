@@ -36,6 +36,35 @@ export interface DodoSummary {
 
 export const dodoConfigured = () => !!process.env.DODO_PAYMENTS_API_KEY
 
+export interface DodoCancelState {
+  subscriptionId: string
+  status: string
+  cancelAtNext: boolean
+}
+
+let cancelCache: { at: number; value: Map<string, DodoCancelState> } | null = null
+let cancelInFlight: Promise<Map<string, DodoCancelState>> | null = null
+
+/** Live Dodo subscription cancel flags. Used when a cancel webhook never reached our database. */
+export async function loadDodoCancellations(): Promise<Map<string, DodoCancelState>> {
+  if (cancelCache && Date.now() - cancelCache.at < 60_000) return cancelCache.value
+  if (cancelInFlight) return cancelInFlight
+  cancelInFlight = (async () => {
+    const out = new Map<string, DodoCancelState>()
+    if (!dodoConfigured()) return out
+    const items = await all<any>("/subscriptions")
+    for (const s of items) {
+      if (!s.subscription_id) continue
+      if (s.status === "cancelled" || s.cancel_at_next_billing_date) {
+        out.set(s.subscription_id, { subscriptionId: s.subscription_id, status: String(s.status || ""), cancelAtNext: !!s.cancel_at_next_billing_date })
+      }
+    }
+    cancelCache = { at: Date.now(), value: out }
+    return out
+  })().finally(() => { cancelInFlight = null })
+  return cancelInFlight
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // Dodo rate-limits (429): wait (Retry-After, else backoff) and try again.

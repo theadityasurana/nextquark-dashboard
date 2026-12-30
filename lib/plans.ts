@@ -102,10 +102,28 @@ export function regionOf(r: SubscriptionRow): Region {
   return r.pricing_region === "IN" ? "IN" : "INTL"
 }
 
-/** Monthly recurring revenue of one paying row, in its region's currency (quarterly ÷ 3). */
+/** Website row status wins when a cancel webhook never reached the profile. */
+export function withWebsiteStatus<T extends SubscriptionRow>(r: T, web?: { status?: string | null } | null): T {
+  if (web?.status === "cancelled") return { ...r, subscription_status: "cancelled" }
+  if (web?.status === "expired") return { ...r, subscription_type: "free", subscription_status: "expired" }
+  return r
+}
+
+/** Dodo keeps a period-end cancel as active until the paid term ends. */
+export function dodoIsCancelled(sub?: { status?: string | null; cancel_at_next_billing_date?: boolean | null } | null): boolean {
+  return !!sub && (sub.status === "cancelled" || sub.cancel_at_next_billing_date === true)
+}
+
+/** Credits still spendable: shared wallet plus any leftover website balance. */
+export function creditsLeft(wallet?: number | null, webLegacy?: number | null): number {
+  const n = (v: number | null | undefined) => Math.max(0, Math.floor(Number(v) || 0))
+  return n(wallet) + n(webLegacy)
+}
+
+/** Monthly recurring revenue of one paying row, in its region's currency (quarterly ÷ 3). Cancelled plans are not recurring. */
 export function monthlyRevenue(r: SubscriptionRow): number {
   const plan = planOf(r)
-  if (!plan || !hasPaidAccess(r)) return 0
+  if (!plan || !hasPaidAccess(r) || r.subscription_status === "cancelled") return 0
   const price = PLAN_BY_ID[plan][regionOf(r)]
   return periodOf(r) === "quarterly" ? price.quarterly / 3 : price.monthly
 }

@@ -1,4 +1,4 @@
-import { planOf, subscriptionState } from '@/lib/plans'
+import { planOf, subscriptionState, withWebsiteStatus } from '@/lib/plans'
 import { cachedRoute, cachedValue, invalidateCached } from "@/lib/server-cache"
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
@@ -118,16 +118,19 @@ export async function GET(request: Request) {
     // Plan for the people on this page: paid plan, whether it is in force, or Lifetime.
     const pageUsers = matched.slice((page - 1) * perPage, page * perPage)
     const ids = pageUsers.map((u) => u.id)
-    const [{ data: profs }, { data: life }] = await Promise.all([
+    const [{ data: profs }, { data: life }, { data: webs }] = await Promise.all([
       supabase.from('profiles').select('id, subscription_type, subscription_plan, subscription_status, subscription_end_date').in('id', ids),
       supabase.from('web_lifetime_members').select('user_id').in('user_id', ids),
+      supabase.from('web_subscriptions').select('user_id, status').in('user_id', ids),
     ])
     const lifetime = new Set((life ?? []).map((l: { user_id: string }) => l.user_id))
     const planById = new Map((profs ?? []).map((pr) => [pr.id, pr]))
+    const webById = new Map((webs ?? []).map((w: { user_id: string; status: string }) => [w.user_id, w]))
     const withPlan = (u: AuthUser) => {
       const pr = planById.get(u.id)
-      const state = lifetime.has(u.id) ? 'active' : pr ? subscriptionState(pr) : 'free'
-      return { ...slim(u), plan: lifetime.has(u.id) ? 'lifetime' : state === 'free' ? null : planOf(pr ?? {}), plan_state: state }
+      const row = pr ? withWebsiteStatus(pr, webById.get(u.id)) : pr
+      const state = lifetime.has(u.id) ? 'active' : row ? subscriptionState(row) : 'free'
+      return { ...slim(u), plan: lifetime.has(u.id) ? 'lifetime' : state === 'free' ? null : planOf(row ?? {}), plan_state: state }
     }
 
     return NextResponse.json({

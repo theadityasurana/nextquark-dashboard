@@ -3,6 +3,8 @@ import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { startOfTodayIst } from "@/lib/ist"
 import { loadLedger } from "@/lib/revenue"
+import { withWebsiteStatus } from "@/lib/plans"
+import { syncDodoCancellations } from "@/lib/sync-dodo-cancels"
 
 export const dynamic = "force-dynamic"
 
@@ -23,16 +25,19 @@ const region = (r: string | null) => (r === "IN" ? "IN" : "INTL")
 const planOf = (p: string | null) => (["starter", "pro", "ultra"].includes(p ?? "") ? (p as "starter" | "pro" | "ultra") : "other")
 
 async function revenue(db: Db) {
-  type P = { id: string; subscription_plan: string | null; pricing_region: string | null; billing_period: string | null; subscription_start_date: string | null; subscription_status: string | null }
+  await syncDodoCancellations(db).catch((e) => console.error("Dodo cancel sync failed:", e))
+  type P = { id: string; subscription_plan: string | null; pricing_region: string | null; billing_period: string | null; subscription_start_date: string | null; subscription_status: string | null; subscription_type?: string | null }
   const rows: P[] = []
   for (let from = 0; from < 50_000; from += 1000) {
     const { data, error } = await db.from("profiles")
-      .select("id, subscription_plan, pricing_region, billing_period, subscription_start_date, subscription_status")
+      .select("id, subscription_plan, pricing_region, billing_period, subscription_start_date, subscription_status, subscription_type")
       .eq("subscription_type", "premium").order("id").range(from, from + 999)
     if (error) throw new Error(error.message)
     rows.push(...((data ?? []) as P[]))
     if (!data || data.length < 1000) break
   }
+  const { data: webRows } = await db.from("web_subscriptions").select("user_id, status")
+  const webByUser = new Map(((webRows ?? []) as { user_id: string; status: string }[]).map((w) => [w.user_id, w]))
   // Lifetime members look like active Ultra here; they pay once, so no plan and no MRR.
   const { data: life } = await db.from("web_lifetime_members").select("user_id")
   const lifetime = new Set(((life ?? []) as { user_id: string }[]).map((l) => l.user_id))
@@ -42,7 +47,8 @@ async function revenue(db: Db) {
   const newToday = blank(), newWeek = blank(), active = blank()
   let mrrInr = 0, mrrUsd = 0, cancelled = 0
   const todayRev = { inr: 0, usd: 0 }, weekRev = { inr: 0, usd: 0 }
-  for (const r of rows) {
+  for (const raw of rows) {
+    const r = withWebsiteStatus(raw, webByUser.get(raw.id))
     if (r.subscription_status === "cancelled") { cancelled++; continue }
     const plan = lifetime.has(r.id) ? "other" : planOf(r.subscription_plan), reg = region(r.pricing_region)
     const bump = (b: ReturnType<typeof blank>) => { b[plan]++; b[reg]++; b.total++ }

@@ -1,9 +1,11 @@
 import { cachedRoute } from "@/lib/server-cache"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { NextResponse } from "next/server"
-import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, webTrialUserIds, webLifetimeUserIds, type SubscriptionRow } from "@/lib/plans"
+import { PLAN_IDS, hasPaidAccess, planOf, periodOf, regionOf, monthlyRevenue, subscriptionState, webTrialUserIds, webLifetimeUserIds, withWebsiteStatus, dodoIsCancelled, type SubscriptionRow } from "@/lib/plans"
 import { listAllAuthUsers } from "@/lib/auth-users"
 import { loadDodo, toUSD } from "@/lib/revenue"
+import { dodoConfigured, loadDodoCancellations } from "@/lib/dodo"
+import { syncDodoCancellations } from "@/lib/sync-dodo-cancels"
 
 // Plan counts and MRR, computed with the app's own rules (lib/plans.ts):
 // the plan is subscription_plan, a lapsed plan is not paying, quarterly
@@ -30,18 +32,23 @@ async function getAllProfiles(supabase: ReturnType<typeof createAdminClient>) {
 
 async function load(): Promise<Response> {
   const supabase = createAdminClient()
-  const [totalUsers, rawRows, trialIds, lifetimeIds, dodo, webSubsRes] = await Promise.all([
+  await syncDodoCancellations(supabase).catch((e) => console.error("Dodo cancel sync failed:", e))
+  const [totalUsers, rawRows, trialIds, lifetimeIds, dodo, webSubsRes, dodoCancels] = await Promise.all([
     getAllAuthUsers(supabase), getAllProfiles(supabase), webTrialUserIds(supabase), webLifetimeUserIds(supabase),
     loadDodo(supabase),
     supabase.from("web_subscriptions").select("user_id, dodo_subscription_id, status, provider, period, recurring_amount"),
+    dodoConfigured() ? loadDodoCancellations().catch(() => new Map()) : Promise.resolve(new Map()),
   ])
   // What each website subscriber really pays per month: Dodo's localized amount, or the
   // Razorpay plan amount (paise, after any partner code) for buyers in India.
   type WebSub = { user_id: string; dodo_subscription_id: string | null; status: string; provider?: string | null; period?: string | null; recurring_amount?: number | null }
+  const webByUser = new Map(((webSubsRes.data ?? []) as WebSub[]).map((w) => [w.user_id, w]))
   const RZP_MONTHS: Record<string, number> = { monthly: 1, quarterly: 3, biweekly: 14 / 30.44 }
   const webMonthlyUSD = new Map<string, number>()
   const rzpUsers = new Set<string>()
   for (const w of (webSubsRes.data ?? []) as WebSub[]) {
+    const liveCancel = w.dodo_subscription_id ? dodoCancels.get(w.dodo_subscription_id) : undefined
+    if (dodoIsCancelled(liveCancel ? { status: liveCancel.status, cancel_at_next_billing_date: liveCancel.cancelAtNext } : null)) continue
     if (!["active", "on_hold"].includes(w.status)) continue
     if (w.provider === "razorpay") {
       if (w.recurring_amount && w.period && RZP_MONTHS[w.period]) { webMonthlyUSD.set(w.user_id, toUSD(w.recurring_amount / 100, "INR") / RZP_MONTHS[w.period]); rzpUsers.add(w.user_id) }
@@ -51,7 +58,16 @@ async function load(): Promise<Response> {
     if (sub) webMonthlyUSD.set(w.user_id, sub.monthlyUSD)
   }
   // Website Trial subscribers are mirrored into profiles as starter; count them as Trial.
-  const profileRows = rawRows.map((r) => (trialIds.has(r.id) ? { ...r, subscription_plan: "trial", billing_period: "monthly" } : r))
+  // A cancelled website row (or a live Dodo cancel) overrides a stale active profile.
+  const profileRows = rawRows.map((r) => {
+    const trial = trialIds.has(r.id) ? { ...r, subscription_plan: "trial", billing_period: "monthly" } : r
+    const web = webByUser.get(r.id)
+    const liveCancel = web?.dodo_subscription_id ? dodoCancels.get(web.dodo_subscription_id) : undefined
+    const webStatus = dodoIsCancelled(liveCancel ? { status: liveCancel.status, cancel_at_next_billing_date: liveCancel.cancelAtNext } : null)
+      ? { status: "cancelled" }
+      : web
+    return withWebsiteStatus(trial, webStatus)
+  })
 
   const zero = () => Object.fromEntries(PLAN_IDS.map(p => [p, 0])) as Record<string, number>
   const planCounts: Record<string, number> = { free: 0, ...zero() }
@@ -68,7 +84,7 @@ async function load(): Promise<Response> {
     if (!hasPaidAccess(row)) { planCounts.free++; continue }
     // Lifetime: paid once, so it is a member count, not Ultra and not monthly revenue.
     if (lifetimeIds.has(row.id)) { planCounts.lifetime = (planCounts.lifetime ?? 0) + 1; continue }
-    if (state === "cancelled") cancelledInTerm++
+    if (state === "cancelled") { cancelledInTerm++; continue }
     const plan = planOf(row) ?? "pro"
     planCounts[plan] = (planCounts[plan] ?? 0) + 1
     const region = regionOf(row)
@@ -82,7 +98,7 @@ async function load(): Promise<Response> {
   }
 
   const free = planCounts.free
-  const paid = profileRows.length - free
+  const paid = profileRows.length - free - cancelledInTerm
 
   return NextResponse.json({
     total: totalUsers || profileRows.length,

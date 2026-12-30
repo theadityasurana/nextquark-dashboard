@@ -3,7 +3,7 @@ import { cachedValue, invalidateCached } from '@/lib/server-cache'
 import { getKernelApiKey } from '@/lib/kernel'
 import { QUEUE_ATS } from '@/lib/queue-ats'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { planOf, periodOf, subscriptionState } from '@/lib/plans'
+import { planOf, periodOf, subscriptionState, withWebsiteStatus } from '@/lib/plans'
 
 // Columns the queue screen actually renders — avoids pulling large JSONB fields
 // (experience, education, run_timeline, answer_bank) on every queue load.
@@ -146,11 +146,14 @@ export async function GET(request: Request) {
         .select('id, subscription_type, subscription_plan, subscription_status, subscription_end_date, billing_period').in('id', ids)
       // Lifetime members are stored as an active Ultra profile; this table is the only marker.
       const { data: life } = await supabase.from('web_lifetime_members').select('user_id').in('user_id', ids)
+      const { data: webs } = await supabase.from('web_subscriptions').select('user_id, status').in('user_id', ids)
       const lifetime = new Set((life ?? []).map((l: { user_id: string }) => l.user_id))
+      const webById = new Map((webs ?? []).map((w: { user_id: string; status: string }) => [w.user_id, w]))
       for (const pr of profs ?? []) {
+        const row = withWebsiteStatus(pr, webById.get(pr.id))
         info.set(pr.id, lifetime.has(pr.id)
           ? { plan: 'lifetime', period: 'once', state: 'active', ends: null }
-          : { plan: planOf(pr), period: periodOf(pr), state: subscriptionState(pr), ends: pr.subscription_end_date ?? null })
+          : { plan: planOf(row), period: periodOf(row), state: subscriptionState(row), ends: pr.subscription_end_date ?? null })
       }
     }
     const withPlan = rows.map((r) => ({ ...r, plan_info: info.get(r.user_id) ?? null }))

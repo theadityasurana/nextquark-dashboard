@@ -76,6 +76,7 @@ interface PaidUser {
   subscription_end_date: string | null
   region: "IN" | "INTL"; billing_period: "monthly" | "quarterly"; platform: string | null
   monthly_revenue: number
+  credits_left: number
 }
 interface CostStats {
   totalCost: number; billedRuns: number; totalSeconds: number
@@ -135,7 +136,7 @@ function PlanTable({ plans, counts, fmt, free }: {
 
 export function PricingScreen() {
   const { data: stats, isLoading } = useSWR<Stats>("/api/pricing", fetcher, { revalidateOnFocus: false })
-  const { data: rawPaid } = useSWR<PaidUser[]>("/api/pricing/paid", fetcher, { revalidateOnFocus: false })
+  const { data: rawPaid } = useSWR<PaidUser[]>("/api/pricing/paid", fetcher, { revalidateOnFocus: true, refreshInterval: 15_000 })
   const paidUsers = Array.isArray(rawPaid) ? rawPaid : []
   const { data: cost } = useSWR<CostStats>("/api/pricing/cost", fetcher, { revalidateOnFocus: false })
   // Same key as the Revenue overview, so SWR loads it once.
@@ -152,8 +153,8 @@ export function PricingScreen() {
   const intlCounts = stats?.intlCounts ?? {}
   const paidPct    = total > 0 ? ((paid / total) * 100).toFixed(1) : "0"
 
-  // Paying now (lapsed rows are listed below but earn nothing).
-  const paying     = paidUsers.filter((u) => u.state !== "lapsed" && u.state !== "free")
+  // Recurring now. Cancelled and lapsed rows stay in the list but earn nothing.
+  const paying     = paidUsers.filter((u) => u.state !== "lapsed" && u.state !== "free" && u.state !== "cancelled")
   const applePaid  = paying.filter((u) => u.platform === "ios").length
   const googlePaid = paying.filter((u) => u.platform === "android").length
   const quarterlyPaid = stats?.quarterlyCount ?? paying.filter((u) => u.billing_period === "quarterly").length
@@ -391,7 +392,8 @@ export function PricingScreen() {
                   <th className="eyebrow hidden px-4 py-2.5 text-left sm:table-cell">Billing</th>
                   <th className="eyebrow hidden px-4 py-2.5 text-left lg:table-cell">Platform</th>
                   <th className="eyebrow hidden px-4 py-2.5 text-right sm:table-cell">Price / mo</th>
-                  <th className="eyebrow hidden px-5 py-2.5 text-right md:table-cell">Renews</th>
+                  <th className="eyebrow px-4 py-2.5 text-right">Credits left</th>
+                  <th className="eyebrow hidden px-5 py-2.5 text-right md:table-cell">Next payment</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -401,9 +403,12 @@ export function PricingScreen() {
                   const isLifetime = plan === "lifetime"
                   const planInfo = isLifetime ? undefined : isIN ? IN_MAP[plan] : INTL_MAP[plan]
                   const listPrice = planInfo ? (user.billing_period === "quarterly" ? planInfo.quarterly / 3 : planInfo.monthly) : 0
-                  const price   = planInfo ? (isIN ? fmtINR(listPrice) : fmtUSD(listPrice)) : "—"
+                  const shown = user.state === "cancelled" || user.state === "lapsed" ? 0 : (user.monthly_revenue || listPrice)
+                  const price   = planInfo ? (isIN ? fmtINR(shown) : fmtUSD(shown)) : "—"
                   // Same rule as the app (has_paid_access): "Expired" only once access has really ended.
                   const expired = user.state === "lapsed"
+                  const cancelled = user.state === "cancelled"
+                  const nextPay = user.subscription_end_date ? istDateString(user.subscription_end_date, { month: "short", day: "numeric", year: "numeric" }, "en-US") : "—"
                   return (
                     <tr key={user.id} className="transition-colors hover:bg-muted/40">
                       <td className="px-5 py-2.5">
@@ -422,12 +427,17 @@ export function PricingScreen() {
                       <td className="hidden px-4 py-2.5 text-xs text-muted-foreground sm:table-cell">{isLifetime ? "One-time" : user.billing_period === "quarterly" ? "Quarterly" : "Monthly"}</td>
                       <td className="hidden px-4 py-2.5 text-xs capitalize text-muted-foreground lg:table-cell">{user.platform ?? "—"}</td>
                       <td className="num hidden px-4 py-2.5 text-right text-[13px] sm:table-cell">{price}</td>
+                      <td className="num px-4 py-2.5 text-right text-[13px] font-medium">{(user.credits_left ?? 0).toLocaleString()}</td>
                       <td className="hidden px-5 py-2.5 text-right md:table-cell">
                         <div className="flex items-center justify-end gap-2">
                           <span className="text-xs tabular-nums text-muted-foreground">
-                            {isLifetime ? "Never" : user.subscription_end_date ? istDateString(user.subscription_end_date, { month: "short", day: "numeric", year: "numeric" }, "en-US") : "—"}
+                            {isLifetime ? "Never" : cancelled ? `Ends ${nextPay}` : nextPay}
                           </span>
+                          {cancelled && <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">Cancelled</span>}
                           {expired && <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive">Expired</span>}
+                          {!cancelled && !expired && !isLifetime && user.state === "active" && (
+                            <span className="rounded-full bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">Active</span>
+                          )}
                         </div>
                       </td>
                     </tr>
