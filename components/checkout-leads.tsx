@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useToast } from "@/components/ui/use-toast"
 import { istString } from "@/lib/ist"
-import { planLabel, type CheckoutLead } from "@/lib/checkout-shared"
+import { abandonReasonLabel, planLabel, type CheckoutLead } from "@/lib/checkout-shared"
 
 /**
- * Sales & Outreach → Checkout: everyone who reached the payment step (Dodo page or the Iris checkout page for Razorpay), so the ones who
- * didn't pay can be nudged over WhatsApp or email. "Contacted" is shared with the Contacts tab.
+ * Sales & Outreach → Checkout: people who tapped Get started after free swipes, plus everyone who reached the payment step
+ * (Dodo page or the Iris checkout page for Razorpay), so the ones who didn't pay can be nudged over WhatsApp or email.
+ * "Contacted" is shared with the Contacts tab.
  */
 type Resp = { leads: CheckoutLead[]; trackingSince: string; error?: string }
 type Filter = "unpaid" | "paid" | "all"
@@ -52,6 +53,12 @@ const STATUS: Record<CheckoutLead["status"], { label: string; cls: string }> = {
 
 function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => void }) {
   const s = STATUS[l.status]
+  const reason = abandonReasonLabel(l.abandonReason)
+  const getStartedOnly = l.clickedGetStarted && !l.reachedPayment
+  const planName = l.plans.length ? planLabel(l.plans[l.plans.length - 1]) : "a plan"
+  const mailBody = getStartedOnly
+    ? `Hi ${l.firstName},\n\nI saw you tapped Get started on Iris after your free swipes ran out. Did something stop you from picking a plan? Happy to help, or sort out a better price for you.\n\nAditya`
+    : `Hi ${l.firstName},\n\nI saw you were about to start ${planName} on Iris but didn't finish the payment.${reason ? ` You mentioned: ${reason}.` : ""} Did something go wrong? Happy to help, or sort out a better price for you.\n\nAditya`
   return (
     <div className={`panel min-w-0 p-4 sm:p-5 ${l.contacted ? "opacity-70" : ""}`}>
       <div className="flex items-start gap-3">
@@ -59,13 +66,19 @@ function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => 
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-[15px] font-semibold tracking-tight">{l.name}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`} title={l.lastAttemptStatus ? `Payment status: ${l.lastAttemptStatus}` : undefined}>{s.label}</span>
+            {getStartedOnly ? (
+              <span className="rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-400">Clicked Get started</span>
+            ) : (
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${s.cls}`} title={l.lastAttemptStatus ? `Payment status: ${l.lastAttemptStatus}` : undefined}>{s.label}</span>
+            )}
+            {l.clickedGetStarted && l.reachedPayment && <span className="rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-400">Clicked Get started</span>}
+            {reason && <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">{reason}</span>}
             {l.paidBefore && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">paid before</span>}
             {l.international && <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-medium text-sky-600 dark:text-sky-400">🌍 International</span>}
             <span className="text-[11px] text-muted-foreground" title={istString(l.lastAt)}>
-              on the payment page {ago(l.lastAt)}{l.visits > 1 ? ` · ${l.visits} times` : ""}
+              {getStartedOnly ? `clicked Get started ${ago(l.lastAt)}` : `on the payment page ${ago(l.lastAt)}`}{l.visits > 1 ? ` · ${l.visits} times` : ""}
             </span>
-            {l.returnedAfterContact && l.contactedAt && <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400" title={`Contacted ${istString(l.contactedAt)}, back on the payment page ${istString(l.lastAt)}`}>↩ came back after you contacted them {ago(l.contactedAt)}</span>}
+            {l.returnedAfterContact && l.contactedAt && <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400" title={`Contacted ${istString(l.contactedAt)}, back ${istString(l.lastAt)}`}>↩ came back after you contacted them {ago(l.contactedAt)}</span>}
             {l.contacted && l.contactedAt && <span className="text-[11px] text-success" title={istString(l.contactedAt)}>✓ contacted {ago(l.contactedAt)}</span>}
           </div>
           {l.plans.length > 0 && (
@@ -93,7 +106,7 @@ function LeadCard({ l, onToggle }: { l: CheckoutLead; onToggle: (v: boolean) => 
               <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               {l.email ? (
                 <>
-                  <a href={`mailto:${l.email}?subject=${encodeURIComponent("Your Iris plan")}&body=${encodeURIComponent(`Hi ${l.firstName},\n\nI saw you were about to start ${l.plans.length ? planLabel(l.plans[l.plans.length - 1]) : "a plan"} on Iris but didn't finish the payment. Did something go wrong? Happy to help, or sort out a better price for you.\n\nAditya`)}`}
+                  <a href={`mailto:${l.email}?subject=${encodeURIComponent("Your Iris plan")}&body=${encodeURIComponent(mailBody)}`}
                     className="break-all hover:underline">{l.email}</a>
                   <Copier text={l.email} label="Copy" />
                 </>
@@ -121,6 +134,8 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
     paid: leads.length - unpaid.length,
     toContact: unpaid.filter((l) => !l.contacted).length,
     failed: leads.filter((l) => l.status === "failed").length,
+    getStarted: leads.filter((l) => l.clickedGetStarted && !l.reachedPayment).length,
+    reached: leads.filter((l) => l.reachedPayment).length,
   }
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -146,10 +161,10 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="panel h-32 shimmer" />)}</div>
       ) : (
         <KpiGrid>
-          <StatCard label="Reached the payment page" value={stats.total} icon={CreditCard} footnote="people, all time" />
+          <StatCard label="Get started or checkout" value={stats.total} icon={CreditCard} footnote={`${stats.getStarted} clicked Get started · ${stats.reached} reached payment`} />
           <StatCard label="Didn't pay" value={stats.unpaid} icon={MessageCircle} footnote={`${stats.failed} had a payment fail`} />
           <StatCard label="To contact" value={stats.toContact} icon={Phone} footnote="didn't pay, not marked contacted" />
-          <StatCard label="Paid" value={stats.paid} icon={Check} footnote={`${stats.total ? Math.round((stats.paid / stats.total) * 100) : 0}% of people who reached it`} />
+          <StatCard label="Paid" value={stats.paid} icon={Check} footnote={`${stats.total ? Math.round((stats.paid / stats.total) * 100) : 0}% of people on this list`} />
         </KpiGrid>
       )}
       <Toolbar>
@@ -164,8 +179,8 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
         </Button>
       </Toolbar>
       <p className="-mt-3 text-xs text-muted-foreground">
-        Everyone sent to the payment step (Dodo page, or the Iris checkout page that pays through Razorpay for buyers in India since 10 Dec 2026). Visits that ended without a payment attempt are tracked from 7 Dec 2026; payment attempts
-        (paid, failed, left unfinished) go back to launch. &quot;Contacted&quot; is shared with the Contacts tab; if someone returns to the payment page after you contacted them, the tick clears here.
+        People who tapped &quot;Get started for ₹4&quot; after free swipes, plus everyone sent to the payment step (Dodo page, or the Iris checkout page that pays through Razorpay for buyers in India since 10 Dec 2026). Get started clicks and checkout visits are tracked from 7 Dec 2026; payment attempts
+        (paid, failed, left unfinished) go back to launch. If they left payment without paying, their survey answer shows on the card. &quot;Contacted&quot; is shared with the Contacts tab; if someone returns after you contacted them, the tick clears here.
       </p>
       {error && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{(error as Error).message}</div>}
       {rows.length === 0 && !isLoading ? (

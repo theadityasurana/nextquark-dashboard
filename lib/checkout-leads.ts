@@ -1,30 +1,41 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { formatPhone, whatsappLink, type FormattedPhone } from "@/lib/outreach"
+import { formatPhone, whatsappLink } from "@/lib/outreach"
 import { loadDodoAttempts, type DodoAttempt } from "@/lib/dodo"
 import { loadRazorpayAttempts } from "@/lib/razorpay-web"
 import { regionOf } from "@/lib/international"
-import { planLabel, type CheckoutLead, type Touch } from "@/lib/checkout-shared"
+import { abandonReasonLabel, parseAbandonReason, planLabel, type AbandonReason, type CheckoutLead, type Touch } from "@/lib/checkout-shared"
 
 /**
- * Sales & Outreach → Checkout: everyone who reached the payment step on irisjobs.live (the
- * Dodo payment page, or the Razorpay pop-up for buyers in India). Sources, merged per person:
+ * Sales & Outreach → Checkout: everyone who tapped "Get started for ₹4" after free swipes,
+ * or reached the payment step on irisjobs.live (the Dodo payment page, or the Razorpay
+ * pop-up for buyers in India). Sources, merged per person:
+ *  - web_funnel_events 'upgrade_cta_click': the out-of-swipes "Get started" button;
  *  - web_funnel_events 'checkout_start': written by the website each time it sends someone
  *    to Dodo (since 7 Dec 2026), including people who closed the page without trying to pay;
  *  - Dodo's own payment list: every attempt (paid, failed, left unfinished) since launch;
- *  - web_razorpay_payments: every Razorpay attempt (paid or failed) since 10 Dec 2026.
- * "Paid" means a successful payment at or after their latest visit to the payment page.
+ *  - web_razorpay_payments: every Razorpay attempt (paid or failed) since 10 Dec 2026;
+ *  - web_funnel_events 'checkout_abandon_reason': the unpaid-checkout survey.
+ * "Paid" means a successful payment at or after their latest unpaid signal.
  */
 export type { CheckoutLead, CheckoutStatus } from "@/lib/checkout-shared"
 
+type FunnelRow = { user_id: string; created_at: string; source: string | null }
 
 export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ leads: CheckoutLead[]; trackingSince: string }> {
-  const [eventsRes, dodoAttempts, rzpAttempts] = await Promise.all([
-    supabase.from("web_funnel_events").select("user_id, created_at, source").eq("event", "checkout_start").not("user_id", "is", null).order("created_at", { ascending: false }).limit(20000),
+  const funnel = (event: string) =>
+    supabase.from("web_funnel_events").select("user_id, created_at, source").eq("event", event).not("user_id", "is", null).order("created_at", { ascending: false }).limit(20000)
+
+  const [eventsRes, upgradeRes, reasonRes, dodoAttempts, rzpAttempts] = await Promise.all([
+    funnel("checkout_start"),
+    funnel("upgrade_cta_click"),
+    funnel("checkout_abandon_reason"),
     loadDodoAttempts().catch((e) => { console.error("Dodo attempts failed:", e); return [] as DodoAttempt[] }),
     loadRazorpayAttempts(supabase),
   ])
   const attempts: DodoAttempt[] = [...dodoAttempts, ...rzpAttempts]
   if (eventsRes.error) throw new Error(eventsRes.error.message)
+  if (upgradeRes.error) throw new Error(upgradeRes.error.message)
+  if (reasonRes.error) throw new Error(reasonRes.error.message)
 
   const touches = new Map<string, Touch[]>()
   const add = (uid: string, t: Touch) => { const l = touches.get(uid) ?? []; l.push(t); touches.set(uid, l) }
@@ -36,7 +47,22 @@ export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ lea
     if (!dodoEmail.has(a.userId)) dodoEmail.set(a.userId, { email: a.email, name: a.name })
   }
 
-  const ids = [...touches.keys()]
+  const upgrades = new Map<string, FunnelRow[]>()
+  for (const e of (upgradeRes.data ?? []) as FunnelRow[]) {
+    const list = upgrades.get(e.user_id) ?? []
+    list.push(e)
+    upgrades.set(e.user_id, list)
+  }
+
+  const reasons = new Map<string, { at: string; reason: AbandonReason }>()
+  for (const e of (reasonRes.data ?? []) as FunnelRow[]) {
+    const reason = parseAbandonReason(e.source)
+    if (!reason) continue
+    const prev = reasons.get(e.user_id)
+    if (!prev || e.created_at > prev.at) reasons.set(e.user_id, { at: e.created_at, reason })
+  }
+
+  const ids = [...new Set([...touches.keys(), ...upgrades.keys()])]
   const profiles = new Map<string, any>()
   const contacts = new Map<string, any>()
   for (let i = 0; i < ids.length; i += 200) {
@@ -50,26 +76,41 @@ export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ lea
   }
 
   const leads = ids.map((uid): CheckoutLead => {
-    const t = (x: Touch) => Date.parse(x.at)
-    const list = (touches.get(uid) ?? []).sort((a, b) => t(a) - t(b))
-    const last = list[list.length - 1]
-    // Their latest trip to the payment page without paying: a tracked visit, or a failed / unfinished attempt.
-    const lastTry = [...list].reverse().find((x) => x.status !== "succeeded")
-    const paidAfter = !lastTry || list.some((x) => x.status === "succeeded" && t(x) >= t(lastTry))
-    const paidAny = list.some((x) => x.status === "succeeded")
-    const failedAfter = lastTry && lastTry.status ? lastTry : null
+    const t = (x: { at: string }) => Date.parse(x.at)
+    const pay = (touches.get(uid) ?? []).sort((a, b) => t(a) - t(b))
+    const clicks = (upgrades.get(uid) ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at))
+    const reachedPayment = pay.length > 0
+    const clickedGetStarted = clicks.length > 0
+    const signalTimes = [
+      ...pay.map((x) => x.at),
+      ...clicks.map((x) => x.created_at),
+    ].sort()
+    const lastAt = signalTimes[signalTimes.length - 1]
+    const firstAt = signalTimes[0]
+    // Their latest unpaid signal: a payment-page visit, a failed attempt, or a Get started click.
+    const lastPayTry = [...pay].reverse().find((x) => x.status !== "succeeded")
+    const lastClick = clicks[clicks.length - 1]
+    const lastTryAt = [lastPayTry?.at, lastClick?.created_at].filter((x): x is string => !!x).sort().pop()
+    const paidAfter = !lastTryAt || pay.some((x) => x.status === "succeeded" && t(x) >= Date.parse(lastTryAt))
+    const paidAny = pay.some((x) => x.status === "succeeded")
+    const failedAfter = lastPayTry && lastPayTry.status ? lastPayTry : null
     const p = profiles.get(uid) ?? {}
     const d = dodoEmail.get(uid)
     const name = (p.full_name || p.first_name || d?.name || p.email || d?.email || "Unknown").trim()
     const phone = formatPhone(p.phone, p.country_code)
     const first = name.split(/\s+/)[0] || "there"
     const firstName = first.charAt(0).toUpperCase() + first.slice(1)
-    const plans = [...new Set(list.map((t) => t.plan).filter((x): x is string => !!x))]
-    const msg = `Hi ${firstName}, this is Aditya from Iris. I saw you were about to start ${plans.length ? planLabel(plans[plans.length - 1]) : "a plan"} but didn't finish the payment. Did something go wrong? Happy to help, or sort out a better price for you.`
+    const plans = [...new Set(pay.map((x) => x.plan).filter((x): x is string => !!x))]
+    const reason = reasons.get(uid)?.reason ?? null
+    const reasonText = abandonReasonLabel(reason)
+    const planBit = plans.length ? planLabel(plans[plans.length - 1]) : "a plan"
+    const msg = reachedPayment
+      ? `Hi ${firstName}, this is Aditya from Iris. I saw you were about to start ${planBit} but didn't finish the payment.${reasonText ? ` You mentioned: ${reasonText}.` : ""} Did something go wrong? Happy to help, or sort out a better price for you.`
+      : `Hi ${firstName}, this is Aditya from Iris. I saw you tapped Get started after your free swipes ran out. Did something stop you from picking a plan? Happy to help, or sort out a better price for you.`
     const o = contacts.get(uid)
     // A return visit after we contacted them puts them back in the to-contact pile.
     const markedContacted = !!o?.contacted
-    const returned = markedContacted && !!o?.contacted_at && t(last) > Date.parse(o.contacted_at)
+    const returned = markedContacted && !!o?.contacted_at && Date.parse(lastAt) > Date.parse(o.contacted_at)
     return {
       userId: uid,
       name,
@@ -79,13 +120,16 @@ export async function loadCheckoutLeads(supabase: SupabaseClient): Promise<{ lea
       whatsappUrl: whatsappLink(phone, msg),
       location: p.location ?? null,
       international: regionOf(phone?.countryCode ?? p.country_code, phone?.assumedCountryCode ?? false, p.location).international,
-      lastAt: last.at,
-      firstAt: list[0].at,
-      visits: list.length,
+      lastAt,
+      firstAt,
+      visits: reachedPayment ? pay.length : clicks.length,
       plans,
       status: paidAfter ? "paid" : failedAfter?.status === "failed" ? "failed" : "unpaid",
       lastAttemptStatus: failedAfter?.status ?? null,
       paidBefore: !paidAfter && paidAny,
+      clickedGetStarted,
+      reachedPayment,
+      abandonReason: paidAfter ? null : reason,
       contacted: markedContacted && !returned,
       contactedAt: o?.contacted_at ?? null,
       returnedAfterContact: returned,

@@ -6,7 +6,7 @@ import { loadCheckoutLeads, withFreshContacts } from "@/lib/checkout-leads"
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-/** GET /api/outreach/checkout → everyone who reached the Dodo payment page, newest first. */
+/** GET /api/outreach/checkout → Get started clickers and everyone who reached payment, newest first. */
 export async function GET() {
   try {
     const db = createAdminClient()

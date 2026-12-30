@@ -12,7 +12,7 @@ const DAYS = 7
 
 /**
  * GET /api/outreach/badge → the number on "Sales & Outreach" in the sidebar:
- *   people who reached checkout in the last 7 days, did not pay and are not marked contacted  +  international signups of the last 7 days not marked contacted.
+ *   people who clicked Get started or reached checkout in the last 7 days, did not pay and are not marked contacted  +  international signups of the last 7 days not marked contacted.
  * One person in both lists counts once. Shares the Outreach screens' caches, so it adds no load.
  */
 export async function GET() {
