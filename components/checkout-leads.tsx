@@ -16,7 +16,10 @@ import { abandonReasonLabel, planLabel, type CheckoutLead } from "@/lib/checkout
  * "Contacted" is shared with the Contacts tab.
  */
 type Resp = { leads: CheckoutLead[]; trackingSince: string; error?: string }
-type Filter = "unpaid" | "paid" | "all"
+type Filter = "unpaid" | "getstarted" | "paid" | "all"
+
+const reachedUnpaid = (l: CheckoutLead) => l.reachedPayment && l.status !== "paid"
+const getStartedOnly = (l: CheckoutLead) => l.clickedGetStarted && !l.reachedPayment
 
 const fetcher = async (u: string): Promise<Resp> => {
   const r = await fetch(u, { cache: "no-store" })
@@ -127,20 +130,26 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
   // The page-wide "Not contacted only" switch applies to every number here, not just the list.
   const allLeads = data?.leads ?? []
   const leads = uncontactedOnly ? allLeads.filter((l) => !l.contacted) : allLeads
-  const unpaid = leads.filter((l) => l.status !== "paid")
+  const unpaid = leads.filter(reachedUnpaid)
+  const started = leads.filter(getStartedOnly)
   const stats = {
     total: leads.length,
     unpaid: unpaid.length,
-    paid: leads.length - unpaid.length,
-    toContact: unpaid.filter((l) => !l.contacted).length,
+    paid: leads.filter((l) => l.status === "paid").length,
+    toContact: [...unpaid, ...started].filter((l) => !l.contacted).length,
     failed: leads.filter((l) => l.status === "failed").length,
-    getStarted: leads.filter((l) => l.clickedGetStarted && !l.reachedPayment).length,
+    getStarted: started.length,
     reached: leads.filter((l) => l.reachedPayment).length,
   }
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return leads
-      .filter((l) => (filter === "all" ? true : filter === "paid" ? l.status === "paid" : l.status !== "paid"))
+      .filter((l) => {
+        if (filter === "all") return true
+        if (filter === "paid") return l.status === "paid"
+        if (filter === "getstarted") return getStartedOnly(l)
+        return reachedUnpaid(l)
+      })
       .filter((l) => !q || l.name.toLowerCase().includes(q) || (l.email ?? "").toLowerCase().includes(q) || (l.phone?.display ?? "").replace(/\s/g, "").includes(q.replace(/\s/g, "")))
   }, [leads, filter, query])
 
@@ -161,15 +170,16 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="panel h-32 shimmer" />)}</div>
       ) : (
         <KpiGrid>
-          <StatCard label="Get started or checkout" value={stats.total} icon={CreditCard} footnote={`${stats.getStarted} clicked Get started · ${stats.reached} reached payment`} />
+          <StatCard label="Reached payment" value={stats.reached} icon={CreditCard} footnote={`${stats.getStarted} clicked Get started only`} />
           <StatCard label="Didn't pay" value={stats.unpaid} icon={MessageCircle} footnote={`${stats.failed} had a payment fail`} />
-          <StatCard label="To contact" value={stats.toContact} icon={Phone} footnote="didn't pay, not marked contacted" />
-          <StatCard label="Paid" value={stats.paid} icon={Check} footnote={`${stats.total ? Math.round((stats.paid / stats.total) * 100) : 0}% of people on this list`} />
+          <StatCard label="To contact" value={stats.toContact} icon={Phone} footnote="Get started or didn't pay, not marked contacted" />
+          <StatCard label="Paid" value={stats.paid} icon={Check} footnote={`${stats.reached ? Math.round((stats.paid / stats.reached) * 100) : 0}% of people who reached payment`} />
         </KpiGrid>
       )}
       <Toolbar>
         <Segmented value={filter} onChange={setFilter} options={[
           { value: "unpaid", label: `Didn't pay · ${stats.unpaid}` },
+          { value: "getstarted", label: `Get started · ${stats.getStarted}` },
           { value: "paid", label: `Paid · ${stats.paid}` },
           { value: "all", label: `All · ${stats.total}` },
         ]} />
@@ -179,12 +189,12 @@ export function CheckoutLeads({ uncontactedOnly = false }: { uncontactedOnly?: b
         </Button>
       </Toolbar>
       <p className="-mt-3 text-xs text-muted-foreground">
-        People who tapped &quot;Get started for ₹4&quot; after free swipes, plus everyone sent to the payment step (Dodo page, or the Iris checkout page that pays through Razorpay for buyers in India since 10 Dec 2026). Get started clicks and checkout visits are tracked from 7 Dec 2026; payment attempts
+        Didn&apos;t pay is people who reached the payment step (Dodo page, or the Iris checkout page that pays through Razorpay for buyers in India since 10 Dec 2026) and did not pay. Get started is people who tapped &quot;Get started for ₹4&quot; after free swipes and never opened payment. Get started clicks and checkout visits are tracked from 7 Dec 2026; payment attempts
         (paid, failed, left unfinished) go back to launch. If they left payment without paying, their survey answer shows on the card. &quot;Contacted&quot; is shared with the Contacts tab; if someone returns after you contacted them, the tick clears here.
       </p>
       {error && <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{(error as Error).message}</div>}
       {rows.length === 0 && !isLoading ? (
-        <EmptyState icon={CreditCard} title={filter === "unpaid" ? "Nobody left without paying" : "Nobody here yet"} />
+        <EmptyState icon={CreditCard} title={filter === "unpaid" ? "Nobody reached payment and left without paying" : filter === "getstarted" ? "Nobody clicked Get started without opening payment" : "Nobody here yet"} />
       ) : (
         <div className="grid grid-cols-1 gap-3">
           {rows.map((l) => <LeadCard key={l.userId} l={l} onToggle={(v) => toggle(l.userId, v)} />)}
