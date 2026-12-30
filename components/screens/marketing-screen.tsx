@@ -13,6 +13,7 @@ import {
   PageHeader, Panel, PanelHeader, Section, StatCard, KpiGrid, Meter, Segmented, Sparkline, Pagination,
   chartTooltip, axisTick, gridStroke, SERIES,
 } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { BangaloreQrAnalytics } from "@/components/bangalore-qr-analytics"
@@ -563,7 +564,7 @@ export function MarketingScreen() {
               const ofTotal = percentOf(step.value, funnelData[0].value)
               const dropPct = i > 0 ? percentOf(funnelData[i - 1].value - step.value, funnelData[i - 1].value) : null
               return (
-                <div key={step.name} className="flex flex-col gap-3 px-5 py-5">
+                <Spotlight key={step.name} className="flex flex-col gap-3 px-5 py-5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">{i + 1}</span>
@@ -581,7 +582,7 @@ export function MarketingScreen() {
                   <span className={`text-[11px] tabular-nums ${dropPct === null ? "text-muted-foreground" : "text-destructive"}`}>
                     {dropPct === null ? "Starting point" : `−${dropPct}% from previous step`}
                   </span>
-                </div>
+                </Spotlight>
               )
             })}
           </div>

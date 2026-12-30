@@ -109,7 +109,7 @@ export async function GET(request: Request) {
     let query = supabase
       .from('live_application_queue')
       .select(QUEUE_COLUMNS, { count: 'exact' })
-      .order('created_at', { ascending: false })
+      .order(({ candidate: 'first_name', company: 'company_name', submitted: 'created_at', status: 'status' } as Record<string, string>)[sp.get('sort') || ''] || 'created_at', { ascending: sp.get('dir') === 'asc' })
       .order('id', { ascending: false })
       .range(from, from + limit - 1)
     if (tab === 'live') query = query.in('status', LIVE)

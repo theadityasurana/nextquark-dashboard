@@ -17,6 +17,7 @@ import { AnalyticsView, type AnalyticsRange } from "@/components/overview-analyt
 import {
   Panel, ScrollCard, Meter, EmptyState, Segmented, Avatar, ChartSkeleton, TableSkeleton,
 } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
 
 const TT = {
   backgroundColor: "var(--popover)",
@@ -52,13 +53,13 @@ function OverviewSkeleton() {
 
 function Kpi({ label, value, sub, tone, live }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "good" | "bad" | "warn"; live?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+    <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
       <span className="flex items-center gap-1.5 truncate text-[11.5px] font-medium text-muted-foreground">
         {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />}{label}
       </span>
       <span className={`num text-[22px] font-semibold leading-tight tracking-tight ${tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : ""}`}>{value}</span>
       {sub && <span className="truncate text-[11px] tabular-nums text-muted-foreground">{sub}</span>}
-    </div>
+    </Spotlight>
   )
 }
 
@@ -257,10 +258,10 @@ export function OverviewScreen() {
               { label: "Updated", value: syncActivity?.totals?.updated ?? 0 },
               { label: "Removed", value: syncActivity?.totals?.deleted ?? 0, cls: "text-destructive" },
             ].map((x) => (
-              <div key={x.label} className="px-3 py-2">
+              <Spotlight key={x.label} className="px-3 py-2">
                 <p className="text-[10.5px] text-muted-foreground">{x.label}</p>
                 <p className={`num text-[15px] font-semibold ${x.cls ?? ""}`}>{x.value.toLocaleString()}</p>
-              </div>
+              </Spotlight>
             ))}
           </div>
           {syncActivity?.byCompany?.length > 0 ? (

@@ -2,6 +2,9 @@
 
 import { istDateString } from "@/lib/ist"
 import { useState } from "react"
+import { nextSort, sortRows, type SortState } from "@/lib/table-sort"
+import { SortHeader } from "@/components/sort-header"
+import { CreditsEditor } from "@/components/credits-editor"
 import useSWR from "swr"
 import { formatCost } from "@/lib/run-cost"
 import { PLANS } from "@/lib/plans"
@@ -86,24 +89,33 @@ interface CostStats {
   completedCost: number; completedRuns: number; costPerCompleted: number
 }
 
-function PlanTable({ plans, counts, fmt, free }: {
+function PlanTable({ plans, counts, fmt, free, sort, onSort }: {
   plans: typeof INTL; counts: Record<string, number>
   fmt: (v: number) => string; free: number
+  sort: SortState; onSort: (key: string) => void
 }) {
+  const rows = sortRows(plans, sort, (p, key) => {
+    if (key === "plan") return p.label
+    if (key === "monthly") return p.monthly
+    if (key === "quarterly") return p.quarterly
+    if (key === "credits") return p.credits
+    if (key === "subscribers") return counts[p.id] ?? 0
+    return ""
+  })
   return (
     <div className="overflow-x-auto">
     <table className="w-full min-w-[480px] text-sm">
       <thead>
         <tr className="border-b border-border">
-          <th className="eyebrow text-left px-5 py-2.5">Plan</th>
-          <th className="eyebrow text-right px-4 py-2.5">Monthly</th>
-          <th className="eyebrow text-right px-4 py-2.5">Quarterly</th>
-          <th className="eyebrow text-right px-4 py-2.5">Credits</th>
-          <th className="eyebrow text-right px-5 py-2.5">Subscribers</th>
+          <th className="px-5 py-2.5 text-left"><SortHeader label="Plan" column="plan" sort={sort} onSort={onSort} /></th>
+          <th className="px-4 py-2.5 text-right"><SortHeader label="Monthly" column="monthly" sort={sort} onSort={onSort} align="right" /></th>
+          <th className="px-4 py-2.5 text-right"><SortHeader label="Quarterly" column="quarterly" sort={sort} onSort={onSort} align="right" /></th>
+          <th className="px-4 py-2.5 text-right"><SortHeader label="Credits" column="credits" sort={sort} onSort={onSort} align="right" /></th>
+          <th className="px-5 py-2.5 text-right"><SortHeader label="Subscribers" column="subscribers" sort={sort} onSort={onSort} align="right" /></th>
         </tr>
       </thead>
       <tbody className="divide-y divide-border">
-        {plans.map((p) => (
+        {rows.map((p) => (
           <tr key={p.id} className="hover:bg-muted/40 transition-colors">
             <td className="px-5 py-3">
               <div className="flex items-center gap-2.5">
@@ -138,7 +150,7 @@ function PlanTable({ plans, counts, fmt, free }: {
 
 export function PricingScreen() {
   const { data: stats, isLoading } = useSWR<Stats>("/api/pricing", fetcher, { revalidateOnFocus: false })
-  const { data: rawPaid } = useSWR<PaidUser[]>("/api/pricing/paid", fetcher, { revalidateOnFocus: true, refreshInterval: 15_000 })
+  const { data: rawPaid, mutate: mutatePaid } = useSWR<PaidUser[]>("/api/pricing/paid", fetcher, { revalidateOnFocus: true, refreshInterval: 15_000 })
   const paidUsers = Array.isArray(rawPaid) ? rawPaid : []
   const { data: cost } = useSWR<CostStats>("/api/pricing/cost", fetcher, { revalidateOnFocus: false })
   // Same key as the Revenue overview, so SWR loads it once.
@@ -206,11 +218,27 @@ export function PricingScreen() {
 
   const [region, setRegion] = useState<"INTL" | "IN">("INTL")
   const [subscriberFilter, setSubscriberFilter] = useState<SubscriberFilter>("all")
+  const [subscriberSort, setSubscriberSort] = useState<SortState>(null)
+  const [planSort, setPlanSort] = useState<SortState>(null)
   const subBar = region === "INTL" ? intlSubBar : inSubBar
   const revBar = region === "INTL" ? intlRevBar : inRevBar
   const fmtRegion = region === "INTL" ? fmtUSD : fmtINR
   const filterCount = (filter: SubscriberFilter) => paidUsers.filter((u) => matchesSubscriberFilter(u, filter)).length
-  const visibleSubscribers = paidUsers.filter((u) => matchesSubscriberFilter(u, subscriberFilter))
+  const visibleSubscribers = sortRows(
+    paidUsers.filter((u) => matchesSubscriberFilter(u, subscriberFilter)),
+    subscriberSort,
+    (u, key) => {
+      if (key === "subscriber") return (u.full_name || u.email || "").toLowerCase()
+      if (key === "plan") return u.plan ?? ""
+      if (key === "region") return u.region
+      if (key === "billing") return u.plan === "lifetime" ? "one-time" : u.billing_period
+      if (key === "platform") return u.platform ?? ""
+      if (key === "price") return u.monthly_revenue ?? 0
+      if (key === "credits") return u.credits_left ?? 0
+      if (key === "next") return u.plan === "lifetime" ? null : u.subscription_end_date
+      return ""
+    },
+  )
   const subscriberFilters: { value: SubscriberFilter; label: string }[] = [
     { value: "all", label: `All · ${filterCount("all")}` },
     { value: "upcoming", label: `Upcoming · ${filterCount("upcoming")}` },
@@ -403,14 +431,14 @@ export function PricingScreen() {
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="border-b border-border">
-                  <th className="eyebrow px-5 py-2.5 text-left">Subscriber</th>
-                  <th className="eyebrow px-4 py-2.5 text-left">Plan</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left sm:table-cell">Region</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left sm:table-cell">Billing</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left lg:table-cell">Platform</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-right sm:table-cell">Price / mo</th>
-                  <th className="eyebrow px-4 py-2.5 text-right">Credits left</th>
-                  <th className="eyebrow hidden px-5 py-2.5 text-right md:table-cell">Next payment</th>
+                  <th className="px-5 py-2.5 text-left"><SortHeader label="Subscriber" column="subscriber" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} /></th>
+                  <th className="px-4 py-2.5 text-left"><SortHeader label="Plan" column="plan" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-left sm:table-cell"><SortHeader label="Region" column="region" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-left sm:table-cell"><SortHeader label="Billing" column="billing" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-left lg:table-cell"><SortHeader label="Platform" column="platform" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-right sm:table-cell"><SortHeader label="Price / mo" column="price" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} align="right" /></th>
+                  <th className="px-4 py-2.5 text-right"><SortHeader label="Credits left" column="credits" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} align="right" /></th>
+                  <th className="hidden px-5 py-2.5 text-right md:table-cell"><SortHeader label="Next payment" column="next" sort={subscriberSort} onSort={(k) => setSubscriberSort(nextSort(subscriberSort, k))} align="right" /></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -444,7 +472,9 @@ export function PricingScreen() {
                       <td className="hidden px-4 py-2.5 text-xs text-muted-foreground sm:table-cell">{isLifetime ? "One-time" : user.billing_period === "quarterly" ? "Quarterly" : "Monthly"}</td>
                       <td className="hidden px-4 py-2.5 text-xs capitalize text-muted-foreground lg:table-cell">{user.platform ?? "—"}</td>
                       <td className="num hidden px-4 py-2.5 text-right text-[13px] sm:table-cell">{price}</td>
-                      <td className="num px-4 py-2.5 text-right text-[13px] font-medium">{(user.credits_left ?? 0).toLocaleString()}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <CreditsEditor userId={user.id} value={user.credits_left ?? 0} onSaved={(n) => mutatePaid((rows) => Array.isArray(rows) ? rows.map((r) => r.id === user.id ? { ...r, credits_left: n } : r) : rows, { revalidate: false })} />
+                      </td>
                       <td className="hidden px-5 py-2.5 text-right md:table-cell">
                         <div className="flex items-center justify-end gap-2">
                           <span className="text-xs tabular-nums text-muted-foreground">
@@ -480,10 +510,10 @@ export function PricingScreen() {
               </TabsList>
             </div>
             <TabsContent value="intl" className="mt-0">
-              <PlanTable plans={INTL} counts={intlCounts} fmt={fmtUSD} free={free} />
+              <PlanTable plans={INTL} counts={intlCounts} fmt={fmtUSD} free={free} sort={planSort} onSort={(k) => setPlanSort(nextSort(planSort, k))} />
             </TabsContent>
             <TabsContent value="in" className="mt-0">
-              <PlanTable plans={IN} counts={inCounts} fmt={fmtINR} free={free} />
+              <PlanTable plans={IN} counts={inCounts} fmt={fmtINR} free={free} sort={planSort} onSort={(k) => setPlanSort(nextSort(planSort, k))} />
             </TabsContent>
           </Tabs>
         </Panel>

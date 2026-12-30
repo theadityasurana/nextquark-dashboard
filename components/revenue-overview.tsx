@@ -12,6 +12,10 @@ import {
   Avatar, EmptyState, Meter, Panel, PanelHeader, Section, Segmented,
   axisTick, chartTooltip, gridStroke, SERIES,
 } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
+import { nextSort, sortRows, type SortState } from "@/lib/table-sort"
+import { SortHeader } from "@/components/sort-header"
+import type { PayoutBoard } from "@/lib/payouts"
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type Source = "web" | "razorpay" | "play" | "apple"
@@ -26,7 +30,7 @@ interface DodoTotals {
   paidOutUSD: number; payoutFeesUSD: number; balanceUSD: number; payouts: { at: string; amountUSD: number; status: string }[]
 }
 interface RazorpayTotals { grossUSD: number; feeUSD: number; netUSD: number; discountUSD: number; refundedUSD: number; payments: number }
-interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoKeySet?: boolean; dodoError?: string | null; dodo?: DodoTotals | null; razorpay?: RazorpayTotals | null }
+interface Ledger { inrPerUsd: number; charges: Charge[]; dodoConnected?: boolean; dodoKeySet?: boolean; dodoError?: string | null; dodo?: DodoTotals | null; razorpay?: RazorpayTotals | null; payouts?: PayoutBoard | null }
 export interface RevenueStats {
   paid: number; total: number
   mrrCombinedUSD?: number; mrrWebUSD?: number; mrrAppUSD?: number; webPaying?: number; mrrRazorpayUSD?: number
@@ -75,6 +79,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
   const [grainChoice, setGrainChoice] = useState<Grain | "auto">("auto")
   const [mode, setMode] = useState<"period" | "cumulative">("period")
   const [showAll, setShowAll] = useState(false)
+  const [txnSort, setTxnSort] = useState<SortState>(null)
 
   const today = dateInIst(new Date())
   const firstDay = charges.length ? dateInIst(charges[0].at) : today
@@ -162,8 +167,20 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
 
   const rangeLabel = preset === "all" ? "All time" : preset === "custom" ? `${bucketLabel(from, "day")} – ${bucketLabel(to, "day")}` : `Last ${preset.replace("m", " months").replace("d", " days")}`
 
-  const txns = [...inRange].reverse()
+  const txns = sortRows([...inRange].reverse(), txnSort, (c, key) => {
+    if (key === "customer") return (c.name || c.email || "").toLowerCase()
+    if (key === "date") return c.at
+    if (key === "source") return c.source
+    if (key === "plan") return c.plan ?? ""
+    if (key === "type") return c.kind
+    if (key === "paid") return c.grossUSD
+    if (key === "discount") return c.discountUSD
+    if (key === "fees") return c.taxUSD + c.feeUSD
+    if (key === "net") return c.usd
+    return ""
+  })
   const shownTxns = showAll ? txns : txns.slice(0, 12)
+  const payouts = data?.payouts
 
   return (
     <>
@@ -191,10 +208,63 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
         </div>
       </div>
 
+      {payouts && (
+        <Panel className="px-5 py-5">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[13px] text-muted-foreground">Payouts across processors</p>
+              <p className="mt-1 text-[12.5px] text-muted-foreground">Received is money already paid out to you. Still to withdraw is sitting with the processor or store.</p>
+            </div>
+            <div className="flex flex-wrap gap-4 text-right">
+              <div>
+                <p className="text-[11px] text-muted-foreground">Received</p>
+                <p className="num text-[22px] font-semibold">{usd(payouts.receivedUSD, 0)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Still to withdraw</p>
+                <p className="num text-[22px] font-semibold">{usd(payouts.pendingUSD, 0)}</p>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {payouts.sources.map((s) => (
+              <Spotlight key={s.id} className="rounded-xl bg-muted/40 px-4 py-3">
+                <p className="text-[12px] font-medium">{s.label}</p>
+                <p className="num mt-1 text-[18px] font-semibold">{usd(s.pendingUSD, 0)} <span className="text-[12px] font-normal text-muted-foreground">still to withdraw</span></p>
+                <p className="mt-1 text-[12px] text-muted-foreground">Received {usd(s.receivedUSD, 0)} · collected {usd(s.collectedUSD, 0)}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{s.note}</p>
+              </Spotlight>
+            ))}
+          </div>
+          {data?.dodo?.payouts?.length ? (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-border text-left text-muted-foreground">
+                    <th className="py-2 font-medium">Dodo payout</th>
+                    <th className="py-2 font-medium">Status</th>
+                    <th className="py-2 text-right font-medium">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.dodo.payouts.slice(0, 8).map((p) => (
+                    <tr key={`${p.at}-${p.amountUSD}`} className="border-b border-border/60">
+                      <td className="py-2 tabular-nums">{istDateString(p.at, { month: "short", day: "numeric", year: "numeric" }, "en-US")}</td>
+                      <td className="py-2 capitalize">{p.status}</td>
+                      <td className="num py-2 text-right">{usd(p.amountUSD)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </Panel>
+      )}
+
       <Panel className="px-5 py-6 sm:px-7 sm:py-7">
         {/* Headline: money received first, then recurring revenue. Everything else is a supporting line. */}
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-3 sm:gap-6">
-          <div className="flex min-w-0 flex-col gap-2">
+          <Spotlight className="flex min-w-0 flex-col gap-2 rounded-xl p-1">
             <span className="text-[13px] text-muted-foreground">Total received · {rangeLabel}</span>
             <div className="flex flex-wrap items-baseline gap-2.5">
               <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em] sm:text-[52px]">{isLoading ? "—" : usd(flow.gross)}</span>
@@ -207,7 +277,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
             <span className="text-[12.5px] text-muted-foreground">
               Before tax and fees · {inRange.length} payments · you keep <span className="num font-medium text-foreground">{usd(rangeTotal)}</span>
             </span>
-          </div>
+          </Spotlight>
           <Hero label="Monthly recurring revenue" value={isLoading && !stats ? "—" : usd(mrr, 0)}
             line={<>Website {usd(stats?.mrrWebUSD ?? 0, 0)}{(stats?.mrrRazorpayUSD ?? 0) > 0 && <> (Razorpay {usd(stats?.mrrRazorpayUSD ?? 0, 0)})</>} · App {usd(stats?.mrrAppUSD ?? 0, 0)}</>} />
           <Hero label="Annual run rate" value={isLoading && !stats ? "—" : usd(mrr * 12, 0)}
@@ -421,15 +491,15 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="border-b border-border">
-                  <th className="eyebrow px-5 py-2.5 text-left">Customer</th>
-                  <th className="eyebrow px-4 py-2.5 text-left">Date</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left sm:table-cell">Source</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left md:table-cell">Plan</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left md:table-cell">Type</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-right lg:table-cell">Paid</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-left lg:table-cell">Discount</th>
-                  <th className="eyebrow hidden px-4 py-2.5 text-right sm:table-cell">Tax + fees</th>
-                  <th className="eyebrow px-5 py-2.5 text-right">You get</th>
+                  <th className="px-5 py-2.5 text-left"><SortHeader label="Customer" column="customer" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} /></th>
+                  <th className="px-4 py-2.5 text-left"><SortHeader label="Date" column="date" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-left sm:table-cell"><SortHeader label="Source" column="source" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-left md:table-cell"><SortHeader label="Plan" column="plan" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-left md:table-cell"><SortHeader label="Type" column="type" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-right lg:table-cell"><SortHeader label="Paid" column="paid" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} align="right" /></th>
+                  <th className="hidden px-4 py-2.5 text-left lg:table-cell"><SortHeader label="Discount" column="discount" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} /></th>
+                  <th className="hidden px-4 py-2.5 text-right sm:table-cell"><SortHeader label="Tax + fees" column="fees" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} align="right" /></th>
+                  <th className="px-5 py-2.5 text-right"><SortHeader label="You get" column="net" sort={txnSort} onSort={(k) => setTxnSort(nextSort(txnSort, k))} align="right" /></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -490,21 +560,21 @@ function inRangeCodes(charges: Charge[]) {
 /** A headline number: small label, very large value, one quiet supporting line. */
 function Hero({ label, value, line }: { label: string; value: React.ReactNode; line: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <Spotlight className="flex min-w-0 flex-col gap-2 rounded-xl p-1">
       <span className="text-[13px] text-muted-foreground">{label}</span>
       <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em] sm:text-[52px]">{value}</span>
       <span className="text-[12.5px] text-muted-foreground">{line}</span>
-    </div>
+    </Spotlight>
   )
 }
 
 /** A supporting number in the quiet row under the headline. */
 function Fact({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: "good" | "bad" }) {
   return (
-    <div className="flex flex-col gap-1 lg:px-5 lg:first:pl-0">
+    <Spotlight className="flex flex-col gap-1 lg:px-5 lg:first:pl-0">
       <span className="text-[12px] text-muted-foreground">{label}</span>
       <span className={`num text-[20px] font-semibold leading-tight ${tone === "good" ? "text-success" : tone === "bad" ? "text-destructive" : ""}`}>{value}</span>
       {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
-    </div>
+    </Spotlight>
   )
 }

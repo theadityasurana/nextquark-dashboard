@@ -6,6 +6,7 @@ import { Check, Eye, EyeOff, HandCoins, MousePointerClick, Send, UserPlus, Walle
 import { Button } from "@/components/ui/button"
 import { useApi } from "@/lib/api-cache"
 import { PageHeader, Panel, PanelHeader, StatCard, KpiGrid, Segmented, SearchField, EmptyState, chartTooltip, axisTick, gridStroke, SERIES } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
 import type { EarnPayload, EarnSharer, PayoutRequest } from "@/app/api/earn-program/route"
 
 /**
@@ -40,7 +41,7 @@ function Funnel({ steps }: { steps: { name: string; people: number; total: numbe
         const prev = i > 0 ? steps[i - 1].people : null
         const conv = prev ? Math.round((s.people / prev) * 100) : null
         return (
-          <div key={s.name} className="flex flex-col gap-1.5 px-4 py-3">
+          <Spotlight key={s.name} className="flex flex-col gap-1.5 px-4 py-3">
             <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">{i + 1}</span>{s.name}
             </span>
@@ -50,7 +51,7 @@ function Funnel({ steps }: { steps: { name: string; people: number; total: numbe
             </div>
             <span className="text-[11px] tabular-nums text-muted-foreground">{conv === null ? `${s.total.toLocaleString()} times in all` : `${conv}% of the step before · ${s.total.toLocaleString()} times`}</span>
             {s.note && <span className="text-[11px] text-muted-foreground">{s.note}</span>}
-          </div>
+          </Spotlight>
         )
       })}
     </div>
@@ -232,11 +233,11 @@ export function EarnScreen() {
             { l: "Joined via sharers", v: (data?.totals.joined ?? 0).toLocaleString(), s: `${data?.totals.paid ?? 0} paid · ${money(data?.totals.revenue ?? {})}` },
             { l: "Owed (20%)", v: money(data?.totals.owed ?? {}), s: "All-time, website payments" },
           ].map((k) => (
-            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <Spotlight key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
               <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
               <span className="num truncate text-[20px] font-semibold leading-tight">{isLoading ? "…" : k.v}</span>
               <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
-            </div>
+            </Spotlight>
           ))}
         </div>
       </Panel>

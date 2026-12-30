@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react"
 import { AlertTriangle, CheckCircle2, XCircle, RefreshCw, ShieldAlert } from "lucide-react"
 import { istTimeString } from "@/lib/ist"
+import { Spotlight } from "@/components/spotlight"
 
 type ServiceStatus = 'healthy' | 'degraded' | 'down'
 
@@ -70,7 +71,7 @@ export function SystemHealthPanel({ variant = 'bar', className = '' }: { variant
 
   if (variant === 'card') {
     return (
-      <div className={`panel flex min-h-0 flex-col overflow-hidden ${className}`}>
+      <Spotlight className={`panel flex min-h-0 flex-col overflow-hidden ${className}`}>
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative flex h-2 w-2 shrink-0">
@@ -100,12 +101,12 @@ export function SystemHealthPanel({ variant = 'bar', className = '' }: { variant
             <p className="px-4 pt-1 text-[11px] text-muted-foreground">Last 15 min: error rate {health.errorStats.httpErrorRate}% · auth errors {health.errorStats.authErrors}</p>
           )}
         </div>
-      </div>
+      </Spotlight>
     )
   }
 
   return (
-    <div className="panel overflow-hidden">
+    <Spotlight className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <span className="relative flex h-2 w-2">
@@ -136,7 +137,7 @@ export function SystemHealthPanel({ variant = 'bar', className = '' }: { variant
           const cfg = statusConfig[svc.status]
           const Icon = cfg.icon
           return (
-            <div key={svc.name} className="flex flex-col gap-2 px-5 py-3.5">
+            <Spotlight key={svc.name} className="flex flex-col gap-2 px-5 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[13px] font-medium text-foreground">{svc.name}</span>
                 <Icon className={`h-3.5 w-3.5 shrink-0 ${cfg.color}`} />
@@ -148,7 +149,7 @@ export function SystemHealthPanel({ variant = 'bar', className = '' }: { variant
               <span className="text-[11px] text-muted-foreground tabular-nums">
                 <span className={`capitalize ${cfg.color}`}>{svc.status}</span> · {svc.latencyMs}ms
               </span>
-            </div>
+            </Spotlight>
           )
         })}
       </div>
@@ -164,6 +165,6 @@ export function SystemHealthPanel({ variant = 'bar', className = '' }: { variant
           </span>
         </div>
       )}
-    </div>
+    </Spotlight>
   )
 }

@@ -6,6 +6,9 @@
 import * as React from "react"
 import { Area, AreaChart, ResponsiveContainer } from "recharts"
 import { cn } from "@/lib/utils"
+import { Spotlight } from "@/components/spotlight"
+import { SortHeader } from "@/components/sort-header"
+import type { SortState } from "@/lib/table-sort"
 
 export function PageHeader({ title, description, actions, eyebrow }: {
   title: React.ReactNode
@@ -27,9 +30,9 @@ export function PageHeader({ title, description, actions, eyebrow }: {
 
 export function Panel({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
-    <div className={cn("panel overflow-hidden", className)} {...props}>
+    <Spotlight className={cn("panel overflow-hidden", className)} {...props}>
       {children}
-    </div>
+    </Spotlight>
   )
 }
 
@@ -138,7 +141,7 @@ export function StatCard({ label, value, icon: Icon, delta, deltaTone, footnote,
   live?: boolean
 }) {
   return (
-    <div className="panel relative flex flex-col overflow-hidden p-4">
+    <Spotlight className="panel relative flex flex-col overflow-hidden p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground">
           {live && (
@@ -159,7 +162,7 @@ export function StatCard({ label, value, icon: Icon, delta, deltaTone, footnote,
       </div>
       {footnote && <p className="mt-2 text-[13px] text-muted-foreground">{footnote}</p>}
       {children && <div className="mt-4">{children}</div>}
-    </div>
+    </Spotlight>
   )
 }
 
@@ -178,11 +181,18 @@ export function Meter({ value, max = 100, tone = "primary", className }: {
   )
 }
 
-export function TableHead({ columns, className }: { columns: { label: string; className?: string }[]; className?: string }) {
+export function TableHead({ columns, className, sort, onSort }: {
+  columns: { label: string; className?: string; key?: string }[]
+  className?: string
+  sort?: SortState
+  onSort?: (key: string) => void
+}) {
   return (
     <div className={cn("flex items-center gap-4 border-b border-border px-4 py-2", className)}>
       {columns.map((c) => (
-        <span key={c.label} className={cn("eyebrow", c.className)}>{c.label}</span>
+        c.key && onSort
+          ? <SortHeader key={c.key} label={c.label} column={c.key} sort={sort ?? null} onSort={onSort} className={c.className} align={c.className?.includes("text-right") ? "right" : "left"} />
+          : <span key={c.label} className={cn("eyebrow", c.className)}>{c.label}</span>
       ))}
     </div>
   )
@@ -307,16 +317,8 @@ export function MiniStat({ label, value, dot, hint, active, onClick }: {
   active?: boolean
   onClick?: () => void
 }) {
-  const Comp = onClick ? "button" : "div"
-  return (
-    <Comp
-      onClick={onClick}
-      className={cn(
-        "panel flex flex-col gap-2 px-4 py-3.5 text-left",
-        onClick && "ios-press hover:bg-[color-mix(in_srgb,var(--card)_94%,var(--foreground))]",
-        active && "ring-2 ring-primary",
-      )}
-    >
+  const body = (
+    <>
       <span className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
         {dot && <span className={cn("h-2 w-2 rounded-full", dot)} />}
         {label}
@@ -325,7 +327,26 @@ export function MiniStat({ label, value, dot, hint, active, onClick }: {
         {typeof value === "number" ? value.toLocaleString() : value}
       </span>
       {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
-    </Comp>
+    </>
+  )
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "panel flex flex-col gap-2 px-4 py-3.5 text-left ios-press hover:bg-[color-mix(in_srgb,var(--card)_94%,var(--foreground))]",
+          active && "ring-2 ring-primary",
+        )}
+      >
+        {body}
+      </button>
+    )
+  }
+  return (
+    <Spotlight className={cn("panel flex flex-col gap-2 px-4 py-3.5 text-left", active && "ring-2 ring-primary")}>
+      {body}
+    </Spotlight>
   )
 }
 

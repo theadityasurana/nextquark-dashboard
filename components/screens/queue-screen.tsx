@@ -4,6 +4,8 @@ import { istString, istTimeString, istDateString } from "@/lib/ist"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { GroupBadge, PlatformBadge, useExperimentGroups, usePlatforms } from "@/components/iris-user-tools"
 import { Card, CardContent } from "@/components/ui/card"
+import { Spotlight } from "@/components/spotlight"
+import { nextSort, type SortState } from "@/lib/table-sort"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -103,7 +105,7 @@ function KernelCreditsStat() {
   const pct = data?.available && data.remainingUsd != null && data.allowanceUsd ? Math.max(0, Math.min(100, (data.remainingUsd / data.allowanceUsd) * 100)) : null
   const note = error ? "Couldn't reach Kernel" : !data ? "Loading…" : !data.available ? (data.reason ?? "Unavailable") : null
   return (
-    <div className={`panel flex flex-wrap items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-[13px] ${out ? "ring-1 ring-destructive" : ""}`}>
+    <Spotlight className={`panel flex flex-wrap items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-[13px] ${out ? "ring-1 ring-destructive" : ""}`}>
       <span className="font-medium text-muted-foreground">Kernel credits</span>
       {note ? (
         <span className="text-muted-foreground">{note}</span>
@@ -127,7 +129,7 @@ function KernelCreditsStat() {
           )}
         </>
       )}
-    </div>
+    </Spotlight>
   )
 }
 
@@ -174,6 +176,7 @@ export function QueueScreen() {
   const [resolvingCaptcha, setResolvingCaptcha] = useState<Record<string, boolean>>({})
   const [realtimeConnected, setRealtimeConnected] = useState(true)
   const [queuePage, setQueuePage] = useState(1)
+  const [queueSort, setQueueSort] = useState<SortState>(null)
   const [performanceOpen, setPerformanceOpen] = useState(false)
   const [selectedCandidateFilter, setSelectedCandidateFilter] = useState<string>("")
 
@@ -279,6 +282,7 @@ export function QueueScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState("")
   useEffect(() => { const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300); return () => clearTimeout(t) }, [searchQuery])
   const queueKey = `/api/live-queue?page=${queuePage}&limit=${QUEUE_PER_PAGE}&tab=${activeTab}` +
+    (queueSort ? `&sort=${queueSort.key}&dir=${queueSort.dir}` : "") +
     (debouncedSearch ? `&q=${encodeURIComponent(debouncedSearch)}` : "") +
     (selectedCandidateFilter ? `&user=${selectedCandidateFilter}` : "") +
     (atsFilter ? `&ats=${atsFilter}` : "") +
@@ -638,13 +642,13 @@ export function QueueScreen() {
           <span className="text-xs text-muted-foreground tabular-nums sm:ml-auto">{totalFilteredApps.toLocaleString()} results</span>
         </Toolbar>
 
-        <TableHead className="hidden lg:flex" columns={[
-          { label: "Candidate", className: "w-52 shrink-0" },
-          { label: "Company · Role", className: "flex-1 min-w-0" },
+        <TableHead className="hidden lg:flex" sort={queueSort} onSort={(k) => { setQueueSort(nextSort(queueSort, k)); setQueuePage(1) }} columns={[
+          { label: "Candidate", key: "candidate", className: "w-52 shrink-0" },
+          { label: "Company · Role", key: "company", className: "flex-1 min-w-0" },
           { label: "Portal", className: "w-28 shrink-0" },
-          { label: "Submitted", className: "w-32 shrink-0" },
+          { label: "Submitted", key: "submitted", className: "w-32 shrink-0" },
           { label: "Cost", className: "w-14 shrink-0 text-right" },
-          { label: "Status", className: "w-32 shrink-0 text-right" },
+          { label: "Status", key: "status", className: "w-32 shrink-0 text-right" },
           { label: "", className: "w-14 shrink-0" },
         ]} />
 

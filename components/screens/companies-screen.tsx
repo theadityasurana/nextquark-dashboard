@@ -22,6 +22,8 @@ import {
   Upload, Building2, MapPin, Users, Linkedin, FileText, ImageIcon, Briefcase, X, Edit2, Save, Zap, ChevronsUpDown, Gift, Check, Trash2, AlertTriangle, Clock
 } from "lucide-react"
 import { PageHeader, Panel, StatCard, KpiGrid, Meter, TableHead, EmptyState, SearchField, Pagination, TableSkeleton } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
+import { nextSort, type SortState } from "@/lib/table-sort"
 
 const jsonFetcher = async (url: string) => {
   const res = await fetch(url)
@@ -62,6 +64,7 @@ export function CompaniesScreen() {
   const [searchQuery, setSearchQuery] = useState("")
   const [showAddForm, setShowAddForm] = useState(false)
   const [companiesPage, setCompaniesPage] = useState(1)
+  const [companySort, setCompanySort] = useState<SortState>(null)
   const COMPANIES_PER_PAGE = 20
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [logoFile, setLogoFile] = useState<File | null>(null)
@@ -81,7 +84,7 @@ export function CompaniesScreen() {
   const [debouncedQuery, setDebouncedQuery] = useState("")
   useEffect(() => { const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300); return () => clearTimeout(t) }, [searchQuery])
   // One page at a time from the server (search runs in Postgres), not every company.
-  const listKey = `/api/companies?page=${companiesPage}&limit=${COMPANIES_PER_PAGE}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}`
+  const listKey = `/api/companies?page=${companiesPage}&limit=${COMPANIES_PER_PAGE}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}${companySort ? `&sort=${companySort.key}&dir=${companySort.dir}` : ""}`
   const { data: listResp, isLoading: listLoading, mutate: mutateList } = useSWR<{ data: Record<string, unknown>[]; total: number }>(listKey, jsonFetcher, { keepPreviousData: true, revalidateOnFocus: false })
   const { data: stats, mutate: mutateStats } = useSWR<{ total: number; atsLinked: number; syncFailures: number; jobsTracked: number }>("/api/companies?stats=1", jsonFetcher, { revalidateOnFocus: false })
   const companies: Company[] = (listResp?.data ?? []).map(mapCompanyRow)
@@ -282,11 +285,11 @@ export function CompaniesScreen() {
             { l: "Jobs tracked", v: stats ? jobsTracked.toLocaleString() : "—", s: "open roles across companies" },
             { l: "Sync failures", v: syncFailures.toLocaleString(), s: syncFailures === 0 ? "all clear" : "last sync failed", bad: syncFailures > 0 },
           ].map((k) => (
-            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <Spotlight key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
               <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
               <span className={`num text-[22px] font-semibold leading-tight ${k.bad ? "text-destructive" : ""}`}>{k.v}</span>
               <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
-            </div>
+            </Spotlight>
           ))}
         </div>
       </Panel>
@@ -297,14 +300,14 @@ export function CompaniesScreen() {
           <span className="text-[11.5px] tabular-nums text-muted-foreground">{totalFilteredCompanies.toLocaleString()} {searchQuery ? "matching" : "total"}</span>
         </div>
 
-        <TableHead className="hidden md:flex" columns={[
-          { label: "Company", className: "flex-1 min-w-0" },
-          { label: "Portal", className: "w-32" },
+        <TableHead className="hidden md:flex" sort={companySort} onSort={(k) => { setCompanySort(nextSort(companySort, k)); setCompaniesPage(1) }} columns={[
+          { label: "Company", key: "name", className: "flex-1 min-w-0" },
+          { label: "Portal", key: "portal", className: "w-32" },
           { label: "Jobs", className: "w-16 text-right" },
           { label: "Today", className: "w-16 text-right" },
           { label: "Success", className: "w-20 text-right" },
-          { label: "Last sync", className: "w-24 text-right" },
-          { label: "Status", className: "w-24 text-right" },
+          { label: "Last sync", key: "last_sync", className: "w-24 text-right" },
+          { label: "Status", key: "status", className: "w-24 text-right" },
           { label: "", className: "w-4" },
         ]} />
 

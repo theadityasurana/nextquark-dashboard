@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { PageHeader, Panel, MiniStat, Toolbar, SearchField, TableHead, TableSkeleton, EmptyState } from "@/components/ui/dashboard"
+import { nextSort, sortRows, type SortState } from "@/lib/table-sort"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useLogs } from "@/lib/logs-context"
 import { Download, X, RefreshCw, Trash2, ScrollText } from "lucide-react"
@@ -51,6 +52,7 @@ export function LogsScreen() {
   const [agentFilter, setAgentFilter] = useState("all")
   const [refreshing, setRefreshing] = useState(false)
   const [visibleCount, setVisibleCount] = useState(50)
+  const [logSort, setLogSort] = useState<SortState>(null)
 
   const handleRefresh = async () => {
     setRefreshing(true)
@@ -71,7 +73,7 @@ export function LogsScreen() {
 
   const PAGE_SIZE = 25
 
-  const filteredLogs = logs.filter((log) => {
+  const filteredLogs = sortRows(logs.filter((log) => {
     if (levelFilter !== "all" && log.level !== levelFilter) return false
     if (agentFilter !== "all" && log.agentId !== agentFilter) return false
     if (searchQuery) {
@@ -79,6 +81,12 @@ export function LogsScreen() {
       return log.message.toLowerCase().includes(q) || log.agentId.toLowerCase().includes(q)
     }
     return true
+  }), logSort, (log, key) => {
+    if (key === "time") return log.timestamp
+    if (key === "level") return log.level
+    if (key === "run") return log.agentId
+    if (key === "message") return log.message
+    return ""
   })
 
   const visibleLogs = filteredLogs.slice(0, visibleCount)
@@ -159,11 +167,11 @@ export function LogsScreen() {
           )}
         </Toolbar>
 
-        <TableHead className="hidden md:flex" columns={[
-          { label: "Time", className: "w-20 shrink-0" },
-          { label: "Level", className: "w-16 shrink-0" },
-          { label: "Run", className: "w-56 shrink-0" },
-          { label: "Message", className: "flex-1" },
+        <TableHead className="hidden md:flex" sort={logSort} onSort={(k) => setLogSort(nextSort(logSort, k))} columns={[
+          { label: "Time", key: "time", className: "w-20 shrink-0" },
+          { label: "Level", key: "level", className: "w-16 shrink-0" },
+          { label: "Run", key: "run", className: "w-56 shrink-0" },
+          { label: "Message", key: "message", className: "flex-1" },
         ]} />
 
         {loadingLogs && logs.length === 0 ? (

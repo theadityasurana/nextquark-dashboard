@@ -18,6 +18,8 @@ import {
   LinkIcon, Globe, RefreshCw, CheckCircle, XCircle, Clock
 } from "lucide-react"
 import { PageHeader, Panel, StatCard, KpiGrid, Meter, TableHead, EmptyState, SearchField, Pagination, Segmented, Avatar } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
+import { nextSort, sortRows, type SortState } from "@/lib/table-sort"
 import { GroupBadge, UserAdminActions, useExperimentGroups } from "@/components/iris-user-tools"
 import { istDateString } from "@/lib/ist"
 
@@ -58,11 +60,13 @@ export function UsersScreen() {
   const [searchQuery, setSearchQuery] = useState("")
   const [activeTab, setActiveTab] = useState<"auth" | "app">("auth")
   const [authPage, setAuthPage] = useState(1)
+  const [authSort, setAuthSort] = useState<SortState>(null)
+  const [appSort, setAppSort] = useState<SortState>(null)
   const USERS_PER_PAGE = 25
 
   const [debouncedQuery, setDebouncedQuery] = useState("")
   useEffect(() => { const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300); return () => clearTimeout(t) }, [searchQuery])
-  const usersKey = `/api/users?page=${authPage}&perPage=${USERS_PER_PAGE}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}`
+  const usersKey = `/api/users?page=${authPage}&perPage=${USERS_PER_PAGE}${debouncedQuery ? `&q=${encodeURIComponent(debouncedQuery)}` : ""}${authSort ? `&sort=${authSort.key}&dir=${authSort.dir}` : ""}`
   const { data: usersResp, isLoading: authLoading, isValidating: authValidating, mutate: refreshAuth } = useSWR<UsersResponse>(
     usersKey,
     fetcher,
@@ -70,7 +74,7 @@ export function UsersScreen() {
   )
   const authUsers: SupabaseAuthUser[] = usersResp?.rows ?? []
 
-  const filteredMockUsers = mockUsers.filter((user) => {
+  const filteredMockUsers = sortRows(mockUsers.filter((user) => {
     if (!searchQuery) return true
     const q = searchQuery.toLowerCase()
     return (
@@ -78,6 +82,12 @@ export function UsersScreen() {
       user.email.toLowerCase().includes(q) ||
       user.headline.toLowerCase().includes(q)
     )
+  }), appSort, (u, key) => {
+    if (key === "name") return u.name
+    if (key === "apps") return u.totalApps
+    if (key === "success") return u.successfulApps
+    if (key === "active") return u.lastActive
+    return ""
   })
 
   // Already searched and paged on the server.
@@ -171,24 +181,24 @@ export function UsersScreen() {
 
       <Panel>
         <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
-          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Total users</span>
             <span className="num text-[22px] font-semibold leading-tight">{(st?.signupsEver ?? all.length).toLocaleString()}</span>
             <span className="truncate text-[11px] text-muted-foreground">{newToday > 0 && <span className="text-success">+{newToday} today · </span>}{all.length.toLocaleString()} current accounts</span>
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          </Spotlight>
+          <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">New this week</span>
             <span className="num text-[22px] font-semibold leading-tight">{new7d.toLocaleString()}</span>
             <span className="truncate text-[11px] text-muted-foreground">
               {growth === null ? "" : <span className={growth >= 0 ? "text-success" : "text-destructive"}>{growth >= 0 ? "+" : ""}{growth}% </span>}vs {prev7d.toLocaleString()} last week
             </span>
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          </Spotlight>
+          <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Active this week</span>
             <span className="num text-[22px] font-semibold leading-tight">{active7d.toLocaleString()}</span>
             <span className="truncate text-[11px] text-muted-foreground">{all.length ? Math.round((active7d / all.length) * 100) : 0}% signed in within 7 days</span>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
+          </Spotlight>
+          <Spotlight className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Sign-up method</span>
             <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
               {providers.map(([name, n], i) => (
@@ -200,7 +210,7 @@ export function UsersScreen() {
                 <span key={name} className="flex items-center gap-1 capitalize"><span className={`h-1.5 w-1.5 rounded-sm ${PROVIDER_COLORS[i % PROVIDER_COLORS.length]}`} />{name} <span className="num text-foreground">{Math.round((n / Math.max(1, all.length)) * 100)}%</span></span>
               ))}
             </div>
-          </div>
+          </Spotlight>
         </div>
       </Panel>
 
@@ -216,12 +226,12 @@ export function UsersScreen() {
 
         {activeTab === "auth" && (
           <>
-            <TableHead className="hidden md:flex" columns={[
-              { label: "User", className: "flex-1 min-w-0" },
-              { label: "Provider", className: "w-24" },
-              { label: "Verified", className: "w-24" },
-              { label: "Last sign in", className: "w-28 text-right" },
-              { label: "Joined", className: "w-28 text-right" },
+            <TableHead className="hidden md:flex" sort={authSort} onSort={(k) => { setAuthSort(nextSort(authSort, k)); setAuthPage(1) }} columns={[
+              { label: "User", key: "email", className: "flex-1 min-w-0" },
+              { label: "Provider", key: "provider", className: "w-24" },
+              { label: "Verified", key: "confirmed", className: "w-24" },
+              { label: "Last sign in", key: "last_sign_in_at", className: "w-28 text-right" },
+              { label: "Joined", key: "created_at", className: "w-28 text-right" },
               { label: "Plan", className: "w-28" },
               { label: "Plan group", className: "w-32" },
               { label: "Actions", className: "w-[190px]" },
@@ -291,11 +301,11 @@ export function UsersScreen() {
 
         {activeTab === "app" && (
           <>
-            <TableHead className="hidden md:flex" columns={[
-              { label: "Name", className: "flex-1 min-w-0" },
-              { label: "Applications", className: "w-28 text-right" },
-              { label: "Success", className: "w-32" },
-              { label: "Last active", className: "w-28 text-right" },
+            <TableHead className="hidden md:flex" sort={appSort} onSort={(k) => setAppSort(nextSort(appSort, k))} columns={[
+              { label: "Name", key: "name", className: "flex-1 min-w-0" },
+              { label: "Applications", key: "apps", className: "w-28 text-right" },
+              { label: "Success", key: "success", className: "w-32" },
+              { label: "Last active", key: "active", className: "w-28 text-right" },
               { label: "", className: "w-4" },
             ]} />
             {filteredMockUsers.length === 0 ? (

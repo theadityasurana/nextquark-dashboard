@@ -10,6 +10,7 @@ import {
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts"
 import { MiniStat, Segmented, chartTooltip } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
 import { Check, Copy, MapPin, QrCode } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -40,13 +41,13 @@ const QR_URL = "https://download.nextquark.in/"
 
 function ChartCard({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 panel overflow-hidden">
+    <Spotlight className="min-w-0 panel overflow-hidden">
       <div className="px-5 py-3.5 border-b border-border">
         <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
         {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
       </div>
       <div className="px-4 pb-4 pt-4">{children}</div>
-    </div>
+    </Spotlight>
   )
 }
 
@@ -223,7 +224,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <Spotlight className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
             <QrCode className="h-4 w-4 text-primary" />
@@ -234,7 +235,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
           </div>
         </div>
         <CopyBtn value={QR_URL} />
-      </div>
+      </Spotlight>
 
       {data?.error && (
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive/80">
@@ -250,7 +251,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
         <MiniStat label="Precise location" value={kpis.total ? `${geocodePct}%` : "—"} hint={`GPS + address · ${ipPlacePct}% IP only`} />
       </div>
 
-      <div className="panel overflow-hidden">
+      <Spotlight className="panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <div>
             <h3 className="text-sm font-semibold tracking-tight">Global visit map</h3>
@@ -269,7 +270,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
             )}
           </div>
         </div>
-        <div className="p-3">
+        <div className="p-3" data-no-spotlight>
           {mapMode !== "posters" ? <VisitGlobePanel /> : <BangaloreQrMap
             pins={data?.pins ?? []}
             clusters={data?.clusters ?? []}
@@ -283,10 +284,10 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
             }}
           />}
         </div>
-      </div>
+      </Spotlight>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="panel overflow-hidden">
+        <Spotlight className="panel overflow-hidden">
           <div className="border-b border-border px-5 py-3.5">
             <h3 className="text-sm font-semibold tracking-tight">Top countries</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">Network geo · {rangeLabel}</p>
@@ -310,9 +311,9 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
               </div>
             ))}
           </div>
-        </div>
+        </Spotlight>
 
-        <div className="panel overflow-hidden lg:col-span-2">
+        <Spotlight className="panel overflow-hidden lg:col-span-2">
           <div className="border-b border-border px-5 py-3.5">
             <h3 className="text-sm font-semibold tracking-tight">Recent visits</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">Location source: GPS + address (accurate) · GPS · IP (network)</p>
@@ -343,7 +344,7 @@ export function BangaloreQrAnalytics({ refreshKey, range }: { refreshKey: number
               </tbody>
             </table>
           </div>
-        </div>
+        </Spotlight>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

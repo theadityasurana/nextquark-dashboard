@@ -5,6 +5,7 @@ import {
   Panel, PanelHeader, EmptyState, ChartSkeleton, Segmented,
   chartTooltip, axisTick, gridStroke,
 } from "@/components/ui/dashboard"
+import { Spotlight } from "@/components/spotlight"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
@@ -157,14 +158,14 @@ function StatCard({ label, value, delta, deltaTone, footnote }: {
   label: string; icon?: React.ElementType; value: React.ReactNode; delta?: string; deltaTone?: "negative" | "neutral" | "positive"; footnote?: React.ReactNode
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 border-b border-border px-4 py-3 last:border-b-0 sm:border-b-0">
+    <Spotlight className="flex min-w-0 flex-col gap-0.5 border-b border-border px-4 py-3 last:border-b-0 sm:border-b-0">
       <span className="truncate text-[11.5px] font-medium text-muted-foreground">{label}</span>
       <div className="flex items-baseline gap-2">
         <span className="num text-[22px] font-semibold leading-tight">{typeof value === "number" ? value.toLocaleString() : value}</span>
         {delta && <span className={cn("truncate text-[11px] font-medium", deltaTone === "negative" ? "text-destructive" : deltaTone === "positive" ? "text-success" : "text-muted-foreground")}>{delta}</span>}
       </div>
       {footnote && <span className="line-clamp-2 text-[11px] text-muted-foreground">{footnote}</span>}
-    </div>
+    </Spotlight>
   )
 }
 

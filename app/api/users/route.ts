@@ -93,7 +93,20 @@ export async function GET(request: Request) {
     const perPage = Math.min(100, Math.max(1, Number(sp.get('perPage')) || 25))
     const q = (sp.get('q') || '').trim().toLowerCase()
 
-    const sorted = [...users].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+    const sortKey = sp.get('sort') || 'created_at'
+    const sortDir = sp.get('dir') === 'asc' ? 1 : -1
+    const userVal = (u: AuthUser) => {
+      if (sortKey === 'email') return (u.email || '').toLowerCase()
+      if (sortKey === 'provider') return String(u.app_metadata?.provider || 'email')
+      if (sortKey === 'confirmed') return u.email_confirmed_at ? 1 : 0
+      if (sortKey === 'last_sign_in_at') return u.last_sign_in_at || ''
+      return u.created_at || ''
+    }
+    const sorted = [...users].sort((a, b) => {
+      const av = userVal(a), bv = userVal(b)
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * sortDir
+      return String(av).localeCompare(String(bv)) * sortDir
+    })
     const matched = q ? sorted.filter((u) => (u.email || '').toLowerCase().includes(q) || u.id.includes(q)) : sorted
 
     const now = Date.now()

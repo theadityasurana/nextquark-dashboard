@@ -82,10 +82,13 @@ export async function GET(request: NextRequest) {
   const q = (searchParams.get("q") || "").trim()
   const from = (page - 1) * limit
 
+  const sort = searchParams.get("sort") || "created_at"
+  const ascending = searchParams.get("dir") === "asc"
+  const sortCol = ({ name: "name", portal: "ats_type", last_sync: "last_synced_at", status: "sync_status", created_at: "created_at" } as Record<string, string>)[sort] || "created_at"
   let query = supabase
     .from("companies")
     .select("*", { count: "exact" })
-    .order("created_at", { ascending: false })
+    .order(sortCol, { ascending, nullsFirst: false })
     .order("id", { ascending: false })
     .range(from, from + limit - 1)
   if (q) query = query.ilike("name", `%${q.replace(/[%_,()]/g, " ")}%`)
