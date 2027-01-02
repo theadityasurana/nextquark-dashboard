@@ -19,7 +19,6 @@ export function SortHeader({
   return (
     <button
       type="button"
-      data-no-spotlight
       onClick={() => onSort(column)}
       className={cn("inline-flex items-center gap-1 eyebrow hover:text-foreground", align === "right" && "ml-auto", className)}
     >

@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react"
 import { useApi } from "@/lib/api-cache"
 import { KpiGrid, Panel, PanelHeader, StatCard, EmptyState } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -87,11 +86,11 @@ export function WebNotificationsScreen() {
             { l: "New this week", v: stats?.newThisWeek ?? 0, s: "Turned notifications on" },
             { l: "Turned off / expired", v: stats?.turnedOff ?? 0, s: "Removed from sends" },
           ].map((k) => (
-            <Spotlight key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
               <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
               <span className="num text-[22px] font-semibold leading-tight">{isLoading ? "—" : Number(k.v).toLocaleString()}</span>
               <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
-            </Spotlight>
+            </div>
           ))}
         </div>
       </Panel>

@@ -4,7 +4,6 @@ import { istString, istTimeString, istDateString } from "@/lib/ist"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { GroupBadge, PlatformBadge, useExperimentGroups, usePlatforms } from "@/components/iris-user-tools"
 import { Card, CardContent } from "@/components/ui/card"
-import { Spotlight } from "@/components/spotlight"
 import { nextSort, type SortState } from "@/lib/table-sort"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -105,7 +104,7 @@ function KernelCreditsStat() {
   const pct = data?.available && data.remainingUsd != null && data.allowanceUsd ? Math.max(0, Math.min(100, (data.remainingUsd / data.allowanceUsd) * 100)) : null
   const note = error ? "Couldn't reach Kernel" : !data ? "Loading…" : !data.available ? (data.reason ?? "Unavailable") : null
   return (
-    <Spotlight className={`panel flex flex-wrap items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-[13px] ${out ? "ring-1 ring-destructive" : ""}`}>
+    <div className={`panel flex flex-wrap items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-[13px] ${out ? "ring-1 ring-destructive" : ""}`}>
       <span className="font-medium text-muted-foreground">Kernel credits</span>
       {note ? (
         <span className="text-muted-foreground">{note}</span>
@@ -129,7 +128,7 @@ function KernelCreditsStat() {
           )}
         </>
       )}
-    </Spotlight>
+    </div>
   )
 }
 

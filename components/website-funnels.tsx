@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react"
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts"
 import { useApi } from "@/lib/api-cache"
 import { Panel, PanelHeader, chartTooltip, axisTick, gridStroke, SERIES } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import type { FunnelPayload } from "@/app/api/funnel-events/route"
 import { PwaInstalls } from "@/components/pwa-installs"
 
@@ -24,7 +23,7 @@ function Funnel({ steps }: { steps: Step[] }) {
         const prev = i > 0 ? steps[i - 1].people : null
         const conv = prev ? Math.round((s.people / prev) * 100) : null
         return (
-          <Spotlight key={s.name} className="flex flex-col gap-2 px-5 py-5">
+          <div key={s.name} className="flex flex-col gap-2 px-5 py-5">
             <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">{i + 1}</span>
               {s.name}
@@ -40,7 +39,7 @@ function Funnel({ steps }: { steps: Step[] }) {
               {conv === null ? `${s.total.toLocaleString()} times in all` : `${conv}% of the step before · ${s.total.toLocaleString()} times`}
             </span>
             {s.note && <span className="text-[11px] text-muted-foreground">{s.note}</span>}
-          </Spotlight>
+          </div>
         )
       })}
     </div>

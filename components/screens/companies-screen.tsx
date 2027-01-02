@@ -22,7 +22,6 @@ import {
   Upload, Building2, MapPin, Users, Linkedin, FileText, ImageIcon, Briefcase, X, Edit2, Save, Zap, ChevronsUpDown, Gift, Check, Trash2, AlertTriangle, Clock
 } from "lucide-react"
 import { PageHeader, Panel, StatCard, KpiGrid, Meter, TableHead, EmptyState, SearchField, Pagination, TableSkeleton } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import { nextSort, type SortState } from "@/lib/table-sort"
 
 const jsonFetcher = async (url: string) => {
@@ -285,11 +284,11 @@ export function CompaniesScreen() {
             { l: "Jobs tracked", v: stats ? jobsTracked.toLocaleString() : "—", s: "open roles across companies" },
             { l: "Sync failures", v: syncFailures.toLocaleString(), s: syncFailures === 0 ? "all clear" : "last sync failed", bad: syncFailures > 0 },
           ].map((k) => (
-            <Spotlight key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+            <div key={k.l} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
               <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
               <span className={`num text-[22px] font-semibold leading-tight ${k.bad ? "text-destructive" : ""}`}>{k.v}</span>
               <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
-            </Spotlight>
+            </div>
           ))}
         </div>
       </Panel>

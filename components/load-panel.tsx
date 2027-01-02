@@ -6,7 +6,6 @@ import Link from "next/link"
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Activity, Database, Gauge, Timer } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Spotlight } from "@/components/spotlight"
 import { InfoTip } from "@/components/info-tip"
 import { Segmented, chartTooltip, axisTick, gridStroke } from "@/components/ui/dashboard"
 import { istTimeString, istDateString } from "@/lib/ist"
@@ -90,11 +89,11 @@ function SliceRow({ s, color, dash }: { s: Slice; color: string; dash?: number }
 
 function Stat({ icon: Icon, label, value, sub, tone, tip }: { icon: React.ElementType; label: string; value: React.ReactNode; sub?: string; tone?: string; tip?: { title: string; body: React.ReactNode } }) {
   return (
-    <Spotlight className="panel flex flex-col gap-1 p-4">
+    <div className="panel flex flex-col gap-1 p-4">
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><Icon className="h-3.5 w-3.5" /> {label}{tip && <InfoTip title={tip.title}>{tip.body}</InfoTip>}</div>
       <div className="text-2xl font-semibold tabular-nums" style={tone ? { color: tone } : undefined}>{value}</div>
       {sub && <div className="text-[11px] text-muted-foreground">{sub}</div>}
-    </Spotlight>
+    </div>
   )
 }
 

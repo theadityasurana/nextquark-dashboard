@@ -26,7 +26,7 @@ export function CreditsEditor({ userId, value, onSaved }: { userId: string; valu
   }
 
   return (
-    <div className="flex items-center justify-end gap-1" data-no-spotlight onClick={(e) => e.stopPropagation()}>
+    <div className="flex items-center justify-end gap-1">
       <button type="button" disabled={busy} aria-label="Remove one credit" onClick={() => save({ delta: -1 })}
         className="flex h-6 w-6 items-center justify-center rounded-md bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50">
         <Minus className="h-3 w-3" />

@@ -18,7 +18,6 @@ import {
   LinkIcon, Globe, RefreshCw, CheckCircle, XCircle, Clock
 } from "lucide-react"
 import { PageHeader, Panel, StatCard, KpiGrid, Meter, TableHead, EmptyState, SearchField, Pagination, Segmented, Avatar } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import { nextSort, sortRows, type SortState } from "@/lib/table-sort"
 import { GroupBadge, UserAdminActions, useExperimentGroups } from "@/components/iris-user-tools"
 import { istDateString } from "@/lib/ist"
@@ -181,24 +180,24 @@ export function UsersScreen() {
 
       <Panel>
         <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
-          <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Total users</span>
             <span className="num text-[22px] font-semibold leading-tight">{(st?.signupsEver ?? all.length).toLocaleString()}</span>
             <span className="truncate text-[11px] text-muted-foreground">{newToday > 0 && <span className="text-success">+{newToday} today · </span>}{all.length.toLocaleString()} current accounts</span>
-          </Spotlight>
-          <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">New this week</span>
             <span className="num text-[22px] font-semibold leading-tight">{new7d.toLocaleString()}</span>
             <span className="truncate text-[11px] text-muted-foreground">
               {growth === null ? "" : <span className={growth >= 0 ? "text-success" : "text-destructive"}>{growth >= 0 ? "+" : ""}{growth}% </span>}vs {prev7d.toLocaleString()} last week
             </span>
-          </Spotlight>
-          <Spotlight className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          </div>
+          <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Active this week</span>
             <span className="num text-[22px] font-semibold leading-tight">{active7d.toLocaleString()}</span>
             <span className="truncate text-[11px] text-muted-foreground">{all.length ? Math.round((active7d / all.length) * 100) : 0}% signed in within 7 days</span>
-          </Spotlight>
-          <Spotlight className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">Sign-up method</span>
             <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
               {providers.map(([name, n], i) => (
@@ -210,7 +209,7 @@ export function UsersScreen() {
                 <span key={name} className="flex items-center gap-1 capitalize"><span className={`h-1.5 w-1.5 rounded-sm ${PROVIDER_COLORS[i % PROVIDER_COLORS.length]}`} />{name} <span className="num text-foreground">{Math.round((n / Math.max(1, all.length)) * 100)}%</span></span>
               ))}
             </div>
-          </Spotlight>
+          </div>
         </div>
       </Panel>
 

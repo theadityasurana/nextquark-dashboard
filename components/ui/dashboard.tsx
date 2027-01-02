@@ -6,7 +6,6 @@
 import * as React from "react"
 import { Area, AreaChart, ResponsiveContainer } from "recharts"
 import { cn } from "@/lib/utils"
-import { Spotlight } from "@/components/spotlight"
 import { SortHeader } from "@/components/sort-header"
 import type { SortState } from "@/lib/table-sort"
 
@@ -30,9 +29,9 @@ export function PageHeader({ title, description, actions, eyebrow }: {
 
 export function Panel({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
-    <Spotlight className={cn("panel overflow-hidden", className)} {...props}>
+    <div className={cn("panel overflow-hidden", className)} {...props}>
       {children}
-    </Spotlight>
+    </div>
   )
 }
 
@@ -141,7 +140,7 @@ export function StatCard({ label, value, icon: Icon, delta, deltaTone, footnote,
   live?: boolean
 }) {
   return (
-    <Spotlight className="panel relative flex flex-col overflow-hidden p-4">
+    <div className="panel relative flex flex-col overflow-hidden p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-[13px] font-semibold text-muted-foreground">
           {live && (
@@ -162,7 +161,7 @@ export function StatCard({ label, value, icon: Icon, delta, deltaTone, footnote,
       </div>
       {footnote && <p className="mt-2 text-[13px] text-muted-foreground">{footnote}</p>}
       {children && <div className="mt-4">{children}</div>}
-    </Spotlight>
+    </div>
   )
 }
 
@@ -344,9 +343,9 @@ export function MiniStat({ label, value, dot, hint, active, onClick }: {
     )
   }
   return (
-    <Spotlight className={cn("panel flex flex-col gap-2 px-4 py-3.5 text-left", active && "ring-2 ring-primary")}>
+    <div className={cn("panel flex flex-col gap-2 px-4 py-3.5 text-left", active && "ring-2 ring-primary")}>
       {body}
-    </Spotlight>
+    </div>
   )
 }
 

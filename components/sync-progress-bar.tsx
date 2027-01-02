@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/client"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { CheckCircle2, XCircle, Loader2, Building2, X, Plus, RefreshCw, Trash2 } from "lucide-react"
-import { Spotlight } from "@/components/spotlight"
 
 interface SyncSession {
   id: string
@@ -91,7 +90,7 @@ export function SyncProgressBar({ sessionId, mode = "sync", onComplete, onDismis
     : (session?.done ?? 0) - (session?.failed ?? 0)
 
   return (
-    <Spotlight className="panel p-4 flex flex-col gap-3">
+    <div className="panel p-4 flex flex-col gap-3">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -267,6 +266,6 @@ export function SyncProgressBar({ sessionId, mode = "sync", onComplete, onDismis
           ))}
         </div>
       )}
-    </Spotlight>
+    </div>
   )
 }

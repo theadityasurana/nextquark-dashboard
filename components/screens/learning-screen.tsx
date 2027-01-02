@@ -2,7 +2,6 @@
 
 import { useApi } from "@/lib/api-cache"
 import { Panel, PanelHeader } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import { useState } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -85,11 +84,11 @@ function Strip({ items }: { items: { label: string; value: string | number; hint
     <Panel>
       <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
         {items.map((k) => (
-          <Spotlight key={k.label} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
+          <div key={k.label} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
             <span className="text-[11.5px] font-medium text-muted-foreground">{k.label}</span>
             <span className="num text-[22px] font-semibold leading-tight">{typeof k.value === "number" ? k.value.toLocaleString() : k.value}</span>
             {k.hint && <span className="truncate text-[11px] text-muted-foreground">{k.hint}</span>}
-          </Spotlight>
+          </div>
         ))}
       </div>
     </Panel>

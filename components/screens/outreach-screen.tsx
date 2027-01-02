@@ -5,7 +5,6 @@ import { GroupBadge, PlatformBadge, useExperimentGroups, usePlatforms, type Grou
 import { Check, Copy, MessageCircle, RefreshCw, Sparkles, Phone, Users, Mail, Linkedin, ExternalLink, Repeat } from "lucide-react"
 import useSWR from "swr"
 import { PageHeader, StatCard, KpiGrid, Meter, Segmented, Toolbar, SearchField, EmptyState, Pagination } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import { CheckoutLeads } from "@/components/checkout-leads"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -296,7 +295,7 @@ export function OutreachScreen() {
         <CheckoutLeads uncontactedOnly={uncontacted} />
       ) : (
       <>
-      <Spotlight className="panel">
+      <div className="panel">
         <div className="grid grid-cols-2 divide-border lg:grid-cols-4 lg:divide-x">
           {[
             { l: "Signups", v: stats.total, s: `${stats.applied} applied to a job` },
@@ -304,14 +303,14 @@ export function OutreachScreen() {
             { l: "Contacted", v: stats.done, s: `${stats.total ? Math.round((stats.done / stats.total) * 100) : 0}% of signups in range` },
             { l: "Returning", v: stats.returning, s: stats.returningUncontacted > 0 ? `${stats.returningUncontacted} not contacted` : "signed in again after a day+" },
           ].map((k) => (
-            <Spotlight key={k.l} className="flex flex-col gap-0.5 px-4 py-3">
+            <div key={k.l} className="flex flex-col gap-0.5 px-4 py-3">
               <span className="text-[11.5px] font-medium text-muted-foreground">{k.l}</span>
               <span className="num text-[22px] font-semibold leading-tight">{isLoading && !data ? "–" : k.v.toLocaleString()}</span>
               <span className="truncate text-[11px] text-muted-foreground">{k.s}</span>
-            </Spotlight>
+            </div>
           ))}
         </div>
-      </Spotlight>
+      </div>
 
       <Toolbar>
         <Segmented
@@ -351,10 +350,10 @@ export function OutreachScreen() {
           {Array.from({ length: 4 }).map((_, i) => <div key={i} className="panel h-48 shimmer" />)}
         </div>
       ) : rows.length === 0 ? (
-        <Spotlight className="panel">
+        <div className="panel">
           <EmptyState icon={MessageCircle}
             title={filter === "todo" && stats.total > 0 ? "Everyone in this range is marked contacted" : filter === "returning" ? "No returning users in this range" : filter === "international" ? "No international signups in this range" : "No signups in this range"} />
-        </Spotlight>
+        </div>
       ) : (
         <div className={`flex max-h-[calc(100vh-17rem)] min-h-[320px] flex-col gap-2 overflow-y-auto overscroll-contain pr-1 transition-opacity ${isValidating ? "opacity-60" : ""}`}>
           {rows.map((row) => (

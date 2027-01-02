@@ -5,7 +5,6 @@ import Link from "next/link"
 import { formatDistanceToNow } from "date-fns"
 import { AlertTriangle, History, Pencil, RefreshCw, Smartphone } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Spotlight } from "@/components/spotlight"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/ui/dashboard"
@@ -54,14 +53,14 @@ export function AppControlOverview() {
         }
       />
 
-      <Spotlight className="panel p-3 text-xs text-muted-foreground flex gap-2.5">
+      <div className="panel p-3 text-xs text-muted-foreground flex gap-2.5">
         <Smartphone className="h-4 w-4 shrink-0 text-primary mt-px" />
         <p>
           Users see changes within about <strong className="text-foreground">5 minutes</strong> (limits apply immediately).
           Changes are <strong className="text-foreground">not retroactive</strong> for existing balances.
           <strong className="text-foreground"> Prices can&apos;t be changed here</strong>: they come from the App Store and Google Play.
         </p>
-      </Spotlight>
+      </div>
 
       {error && (
         <div className="rounded-lg bg-destructive/10 p-4 text-sm flex items-start gap-2.5">

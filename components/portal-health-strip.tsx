@@ -1,6 +1,5 @@
 "use client"
 
-import { Spotlight } from "@/components/spotlight"
 
 /**
  * Per-portal circuit-breaker status.
@@ -62,12 +61,12 @@ export function PortalHealthStrip() {
   // "everything is healthy" strip built from no data.
   if (!available) {
     return (
-      <Spotlight className="panel px-5 py-4">
+      <div className="panel px-5 py-4">
           <p className="text-xs text-muted-foreground">
             Portal health is unavailable — apply{" "}
             <code className="font-mono">scripts/055_add_preflight_gating.sql</code> to enable it.
           </p>
-      </Spotlight>
+      </div>
     )
   }
 
@@ -81,7 +80,7 @@ export function PortalHealthStrip() {
   const unhealthy = sorted.filter((p) => p.tone !== "ok").length
 
   return (
-    <Spotlight className="panel overflow-hidden">
+    <div className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2.5">
           <span className={`h-2 w-2 rounded-full ${unhealthy > 0 ? "bg-orange-500" : "bg-success"}`} />
@@ -117,6 +116,6 @@ export function PortalHealthStrip() {
           cooldown expires; if it succeeds, normal dispatch resumes automatically.
         </p>
       )}
-    </Spotlight>
+    </div>
   )
 }

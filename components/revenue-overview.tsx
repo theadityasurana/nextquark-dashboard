@@ -12,7 +12,6 @@ import {
   Avatar, EmptyState, Meter, Panel, PanelHeader, Section, Segmented,
   axisTick, chartTooltip, gridStroke, SERIES,
 } from "@/components/ui/dashboard"
-import { Spotlight } from "@/components/spotlight"
 import { nextSort, sortRows, type SortState } from "@/lib/table-sort"
 import { SortHeader } from "@/components/sort-header"
 import type { PayoutBoard } from "@/lib/payouts"
@@ -228,12 +227,12 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {payouts.sources.map((s) => (
-              <Spotlight key={s.id} className="rounded-xl bg-muted/40 px-4 py-3">
+              <div key={s.id} className="rounded-xl bg-muted/40 px-4 py-3">
                 <p className="text-[12px] font-medium">{s.label}</p>
                 <p className="num mt-1 text-[18px] font-semibold">{usd(s.pendingUSD, 0)} <span className="text-[12px] font-normal text-muted-foreground">still to withdraw</span></p>
                 <p className="mt-1 text-[12px] text-muted-foreground">Received {usd(s.receivedUSD, 0)} · collected {usd(s.collectedUSD, 0)}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">{s.note}</p>
-              </Spotlight>
+              </div>
             ))}
           </div>
           {data?.dodo?.payouts?.length ? (
@@ -264,7 +263,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
       <Panel className="px-5 py-6 sm:px-7 sm:py-7">
         {/* Headline: money received first, then recurring revenue. Everything else is a supporting line. */}
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-3 sm:gap-6">
-          <Spotlight className="flex min-w-0 flex-col gap-2 rounded-xl p-1">
+          <div className="flex min-w-0 flex-col gap-2 rounded-xl p-1">
             <span className="text-[13px] text-muted-foreground">Total received · {rangeLabel}</span>
             <div className="flex flex-wrap items-baseline gap-2.5">
               <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em] sm:text-[52px]">{isLoading ? "—" : usd(flow.gross)}</span>
@@ -277,7 +276,7 @@ export function RevenueOverview({ stats, netMargin }: { stats?: RevenueStats; ne
             <span className="text-[12.5px] text-muted-foreground">
               Before tax and fees · {inRange.length} payments · you keep <span className="num font-medium text-foreground">{usd(rangeTotal)}</span>
             </span>
-          </Spotlight>
+          </div>
           <Hero label="Monthly recurring revenue" value={isLoading && !stats ? "—" : usd(mrr, 0)}
             line={<>Website {usd(stats?.mrrWebUSD ?? 0, 0)}{(stats?.mrrRazorpayUSD ?? 0) > 0 && <> (Razorpay {usd(stats?.mrrRazorpayUSD ?? 0, 0)})</>} · App {usd(stats?.mrrAppUSD ?? 0, 0)}</>} />
           <Hero label="Annual run rate" value={isLoading && !stats ? "—" : usd(mrr * 12, 0)}
@@ -560,21 +559,21 @@ function inRangeCodes(charges: Charge[]) {
 /** A headline number: small label, very large value, one quiet supporting line. */
 function Hero({ label, value, line }: { label: string; value: React.ReactNode; line: React.ReactNode }) {
   return (
-    <Spotlight className="flex min-w-0 flex-col gap-2 rounded-xl p-1">
+    <div className="flex min-w-0 flex-col gap-2 rounded-xl p-1">
       <span className="text-[13px] text-muted-foreground">{label}</span>
       <span className="num text-[44px] font-semibold leading-none tracking-[-0.03em] sm:text-[52px]">{value}</span>
       <span className="text-[12.5px] text-muted-foreground">{line}</span>
-    </Spotlight>
+    </div>
   )
 }
 
 /** A supporting number in the quiet row under the headline. */
 function Fact({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: React.ReactNode; tone?: "good" | "bad" }) {
   return (
-    <Spotlight className="flex flex-col gap-1 lg:px-5 lg:first:pl-0">
+    <div className="flex flex-col gap-1 lg:px-5 lg:first:pl-0">
       <span className="text-[12px] text-muted-foreground">{label}</span>
       <span className={`num text-[20px] font-semibold leading-tight ${tone === "good" ? "text-success" : tone === "bad" ? "text-destructive" : ""}`}>{value}</span>
       {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
-    </Spotlight>
+    </div>
   )
 }
